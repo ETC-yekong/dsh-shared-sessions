@@ -1,0 +1,92 @@
+# dsh-shared-sessions bundle patch.
+#
+# Applies after dsh-base (and any earlier bundle layers): the three durable
+# data backends are redirected into the shared volume, falling back to the
+# per-OS dsh home otherwise, so an unconfigured boot behaves exactly as before.
+#
+# Each data root resolves by precedence:
+#   1. THIS OS's sidecar file under its dsh home
+#      (<dsh-home>/shared-sessions/data-root.json, written by the Host plugin
+#      from the settings page fields "Windows data root"/"Linux data root");
+#   2. the DSH_SHARED_DATA_ROOT environment variable (legacy override);
+#   3. the per-OS dsh home default (storage-json / session-persistence-jsonl
+#      append their own category directory).
+#
+# A patch row replaces the targeted row's whole `config`, so each override
+# below restates the keys it owns (the backends default everything else).
+# `name` asserts the existing plugin name and never renames it.
+#
+# The Host plugin row is inserted last; its own runtime (index.js) wraps the
+# working-directory service to translate recorded directory spellings between
+# the two OSes (configured through the settings document, not here).
+
+# ── redirect the durable data backends into the shared volume ──────────────
+
+- id: session-persistence-jsonl
+  name: '@deepseek-ai/dsh-session-persistence-jsonl'
+  config:
+    root: !!js |-
+      (() => {
+        let fs = null
+        try { fs = process.getBuiltinModule('node:fs') } catch {}
+        const sidecar = dshHomePath('shared-sessions', 'data-root.json')
+        let root = ''
+        try {
+          if (fs && fs.existsSync(sidecar)) {
+            root = JSON.parse(fs.readFileSync(sidecar, 'utf8')).root ?? ''
+          }
+        } catch {}
+        if (!(root.length > 0)) {
+          const env = process.env.DSH_SHARED_DATA_ROOT
+          root = env && env.trim().length > 0 ? env.trim() : ''
+        }
+        return root.length > 0 ? root + '/sessions' : dshHomePath('sessions')
+      })()
+
+- id: storage-json
+  name: '@deepseek-ai/dsh-storage-json'
+  config:
+    root: !!js |-
+      (() => {
+        let fs = null
+        try { fs = process.getBuiltinModule('node:fs') } catch {}
+        const sidecar = dshHomePath('shared-sessions', 'data-root.json')
+        let root = ''
+        try {
+          if (fs && fs.existsSync(sidecar)) {
+            root = JSON.parse(fs.readFileSync(sidecar, 'utf8')).root ?? ''
+          }
+        } catch {}
+        if (!(root.length > 0)) {
+          const env = process.env.DSH_SHARED_DATA_ROOT
+          root = env && env.trim().length > 0 ? env.trim() : ''
+        }
+        return root.length > 0 ? root + '/storages' : dshHomePath('storages')
+      })()
+
+- id: attachment-local
+  name: '@deepseek-ai/dsh-attachment-local'
+  config:
+    dshHome: !!js |-
+      (() => {
+        let fs = null
+        try { fs = process.getBuiltinModule('node:fs') } catch {}
+        const sidecar = dshHomePath('shared-sessions', 'data-root.json')
+        let root = ''
+        try {
+          if (fs && fs.existsSync(sidecar)) {
+            root = JSON.parse(fs.readFileSync(sidecar, 'utf8')).root ?? ''
+          }
+        } catch {}
+        if (!(root.length > 0)) {
+          const env = process.env.DSH_SHARED_DATA_ROOT
+          root = env && env.trim().length > 0 ? env.trim() : ''
+        }
+        return root.length > 0 ? root : dshHomePath()
+      })()
+
+# ── the shared-sessions Host plugin itself ──────────────────────────────────
+
+- insert:
+    - id: dsh-shared-sessions
+      name: 'dsh-shared-sessions'

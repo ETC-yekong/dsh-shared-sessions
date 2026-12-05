@@ -1,0 +1,42 @@
+{
+  "name": "dsh-shared-sessions",
+  "version": "0.1.0",
+  "description": "Dual-boot shared-data sessions: lives inside one shared volume across Windows and Linux so switching the booted OS continues the same DSH sessions. · 双系统共享工作区插件：让 Windows/Linux 双系统共享同一份 dsh 会话数据，切换系统后继续同一批会话。",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.2.3-alpha.3"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4"
+  }
+}

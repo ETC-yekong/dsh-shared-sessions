@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Shared sessions across dual-boot",
+    "description": "Keep the same DSH sessions when booting the other OS of a dual-boot machine: point the session, storage, and attachment data at the shared volume and translate working-directory paths between the two OSes."
+  }
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <!-- Shared-volume drive above two OS arrows. -->
+  <path d="M8 6h20a4 4 0 0 1 4 4v2H4v-2a4 4 0 0 1 4-4z" fill="#4c9aff"/>
+  <rect x="4" y="12" width="28" height="9" rx="1.5" fill="#4c9aff" opacity="0.55"/>
+  <rect x="7" y="14.5" width="4" height="2.5" rx="1" fill="#0f172a"/>
+  <rect x="13" y="14.5" width="4" height="2.5" rx="1" fill="#0f172a"/>
+  <rect x="19" y="14.5" width="4" height="2.5" rx="1" fill="#0f172a"/>
+  <path d="M11 27h6l-2.2 3 2.2 3h-6" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M25 27h-6l2.2 3-2.2 3h6" fill="none" stroke="#4c9aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
