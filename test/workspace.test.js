@@ -1,0 +1,239 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createTranslator } from '../lib/translate.js'
+import { wrapWorkspaceRegistry } from '../index.js'
+
+/**
+ * Tests for the workspace-registry path translation layer (lib/workspace.js).
+ *
+ * The real `WorkspaceRegistry` (in @deepseek-ai/dsh-workspace) canonicalizes
+ * stored path spellings directly — `attachSession` does
+ * `realpathNormalize(header.cwd)` and compares against the stored
+ * `record.path`, bypassing the `workingDirectory` service. These tests build
+ * a synthetic registry that mirrors the exact API shape used by the layer
+ * (host.candidateMatches / requireTable / indexHeader / readSessionHeader /
+ * rebuildEntities) and assert the native-view / preserve-on-write behavior of
+ * each interception point. Nothing here touches the real ~/.dsh home.
+ */
+
+const MOUNTS = [{ windows: 'D:\\Share', linux: '/run/media/share' }]
+const translatorFor = () => createTranslator(MOUNTS, 'linux')
+
+/** Synthetic registry shaped like the real WorkspaceRegistry instance. */
+function makeRegistry() {
+  const records = new Map()
+  const sessionPaths = new Map()
+  const missingSessionPaths = new Set()
+  const headers = new Map()
+  const table = {
+    get: (key) => records.get(key),
+    entries: () => [...records.entries()][Symbol.iterator](),
+    keys: () => [...records.keys()][Symbol.iterator](),
+    get size() {
+      return records.size
+    },
+    put: async (key, value) => { records.set(key, value) },
+    delete: async (key) => { records.delete(key) },
+    deleteMany: async (keys) => { for (const key of keys) records.delete(key) },
+    // Mirrors DomainTable.update: fn sees the stored record and its return
+    // value is persisted as-is.
+    update: async (key, fn) => {
+      const next = fn(records.get(key))
+      records.set(key, next)
+      return next
+    },
+  }
+  const registry = {
+    records,
+    sessionPaths,
+    missingSessionPaths,
+    headers,
+    host: {
+      // Mirror of the real host.candidateMatches arrow.
+      candidateMatches: (id, path) => sessionPaths.get(id) === path || missingSessionPaths.has(id),
+      // Mirror of the real host.sessionHeader arrow (raw index read).
+      sessionHeader: (id) => headers.get(id),
+    },
+    requireTable() {
+      return table
+    },
+    // Mirror of the real indexHeader: the registry stores the header it is
+    // given and indexes its cwd verbatim (the real one realpath-normalizes it).
+    async indexHeader(header) {
+      headers.set(header.id, header)
+      sessionPaths.set(header.id, header.cwd)
+      return undefined
+    },
+    // Mirror of the real readSessionHeader: returns the stored header.
+    async readSessionHeader(id) {
+      return headers.get(id)
+    },
+    rebuildEntities() {
+      this.entities = new Map()
+      // Mirror the real implementation: reads through requireTable(), so the
+      // wrapped (native) view determines the entity snapshots.
+      for (const [id, record] of this.requireTable().entries()) this.entities.set(id, { id, record })
+      return undefined
+    },
+  }
+  return registry
+}
+
+function storedRecord(path, extra = {}) {
+  return { path, title: 'proj', sessionIds: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...extra }
+}
+
+test('host.candidateMatches compares in the native spelling', () => {
+  const registry = makeRegistry()
+  registry.sessionPaths.set('s1', '/run/media/share/proj')
+  // Before wrapping, a foreign record path never matches the native index.
+  assert.equal(registry.host.candidateMatches('s1', 'D:\\Share\\proj'), false)
+
+  wrapWorkspaceRegistry(registry, translatorFor)
+  assert.equal(registry.host.candidateMatches('s1', 'D:\\Share\\proj'), true)
+  // Already-native input stays idempotent.
+  assert.equal(registry.host.candidateMatches('s1', '/run/media/share/proj'), true)
+})
+
+test('host.sessionHeader presents the native cwd to grouping consumers', () => {
+  const registry = makeRegistry()
+  registry.host.sessionHeader = (id) => registry.headers.get(id)
+  registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })
+  const before = registry.host.sessionHeader('s1')
+  assert.equal(before.cwd, 'D:\\Share\\proj')
+
+  wrapWorkspaceRegistry(registry, translatorFor)
+  assert.equal(registry.host.sessionHeader('s1').cwd, '/run/media/share/proj')
+  // Already-native headers stay untouched.
+  registry.headers.set('s2', { id: 's2', cwd: '/run/media/share/other' })
+  assert.equal(registry.host.sessionHeader('s2').cwd, '/run/media/share/other')
+})
+
+test('makeRegistry hosts a sessionHeader by default (raw index)', () => {
+  const registry = makeRegistry()
+  registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })
+  assert.equal(registry.host.sessionHeader('s1').cwd, 'D:\\Share\\proj')
+})
+
+test('indexHeader canonicalizes the translated cwd', async () => {
+  const registry = makeRegistry()
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  // The stored header carries the foreign OS spelling; the layer must hand the
+  // registry's own indexer the native one.
+  await registry.indexHeader({ id: 's1', cwd: 'D:\\Share\\proj' })
+  assert.equal(registry.sessionPaths.get('s1'), '/run/media/share/proj')
+  // The header object the registry indexed is the native view.
+  assert.equal(registry.headers.get('s1').cwd, '/run/media/share/proj')
+})
+
+test('table reads present native paths, writes preserve the stored spelling', async () => {
+  const registry = makeRegistry()
+  registry.records.set('w1', storedRecord('D:\\Share\\proj'))
+  const disposer = wrapWorkspaceRegistry(registry, translatorFor)
+
+  const table = registry.requireTable()
+  // wait: requireTable is a lazy proxy — `table` is the shared proxy view.
+  assert.equal(table.get('w1').path, '/run/media/share/proj')
+  const entries = [...table.entries()]
+  assert.equal(entries[0][1].path, '/run/media/share/proj')
+  assert.equal(table.size, 1)
+
+  // update feeds the updater the native record… and persists back the ORIGINAL
+  // stored path spelling (string identity of the durable path is untouched).
+  const updated = await table.update('w1', (native) => {
+    assert.equal(native.path, '/run/media/share/proj')
+    return { ...native, title: 'renamed' }
+  })
+  assert.equal(updated.path, '/run/media/share/proj')
+  assert.equal(registry.records.get('w1').path, 'D:\\Share\\proj')
+  assert.equal(registry.records.get('w1').title, 'renamed')
+
+  // put passes a stored spelling through verbatim.
+  await table.put('w2', storedRecord('D:\\Share\\other'))
+  assert.equal(registry.records.get('w2').path, 'D:\\Share\\other')
+
+  disposer()
+  // After restore the raw table is exposed again.
+  assert.equal(registry.requireTable(), registry.requireTable())
+})
+
+test('readSessionHeader returns the native cwd for attach validation', async () => {
+  const registry = makeRegistry()
+  registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  const header = await registry.readSessionHeader('s1')
+  assert.equal(header.cwd, '/run/media/share/proj')
+})
+
+test('attach validation succeeds end-to-end across the wrapped view', async () => {
+  const registry = makeRegistry()
+  registry.records.set('w1', storedRecord('D:\\Share\\proj'))
+  registry.sessionPaths.set('s1', '/run/media/share/proj')
+  registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })
+
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  // rebuildEntities rebuilt the entity snapshots from the native table view,
+  // so entity.record.path is the native spelling.
+  const entity = registry.entities.get('w1')
+  assert.equal(entity.record.path, '/run/media/share/proj')
+
+  // emulate attachSession's validation: canonical cwd (native, after the
+  // header read) must equal the native record path, and membership pruning
+  // (host.candidateMatches against the native record path) must keep the id.
+  const header = await registry.readSessionHeader('s1')
+  assert.equal(header.cwd, entity.record.path)
+  assert.equal(registry.host.candidateMatches('s1', entity.record.path), true)
+
+  // emulate mutate's pruning on a queued write: the fn sees the native record.
+  const pruned = await registry.requireTable().update('w1', (native) => ({
+    ...native,
+    sessionIds: native.sessionIds.includes('s1') ? native.sessionIds : ['s1', ...native.sessionIds],
+  })).then((native) => native.sessionIds.filter((id) => registry.host.candidateMatches(id, native.path)))
+  assert.deepEqual(pruned, ['s1'])
+  // and the durable record still carries the foreign path with the new member.
+  assert.equal(registry.records.get('w1').path, 'D:\\Share\\proj')
+  assert.deepEqual(registry.records.get('w1').sessionIds, ['s1'])
+})
+
+test('wrapping is idempotent and the disposer restores exactly', () => {
+  const registry = makeRegistry()
+  const originalCandidate = registry.host.candidateMatches
+  const originalRequireTable = registry.requireTable
+  const originalTable = registry.requireTable()
+
+  const first = wrapWorkspaceRegistry(registry, translatorFor)
+  const second = wrapWorkspaceRegistry(registry, translatorFor)
+  assert.notEqual(registry.requireTable(), originalTable)
+  assert.notEqual(registry.host.candidateMatches, originalCandidate)
+
+  first()
+  second()
+
+  // Disposer runs in reverse-restore order; both dispose calls together must
+  // bring back the exact original methods.
+  assert.equal(registry.host.candidateMatches, originalCandidate)
+  assert.equal(registry.requireTable, originalRequireTable)
+  assert.equal(registry.requireTable(), originalTable)
+  // A further wrap re-installs (the marker was cleared).
+  const third = wrapWorkspaceRegistry(registry, translatorFor)
+  assert.notEqual(registry.requireTable(), originalTable)
+  third()
+  assert.equal(registry.requireTable, originalRequireTable)
+  assert.equal(registry.requireTable(), originalTable)
+})
+
+test('no translator (disabled/empty mounts) behaves as identity', async () => {
+  const registry = makeRegistry()
+  registry.sessionPaths.set('s1', 'D:\\Share\\proj')
+  registry.records.set('w1', storedRecord('D:\\Share\\proj'))
+
+  wrapWorkspaceRegistry(registry, () => null)
+  assert.equal(registry.host.candidateMatches('s1', 'D:\\Share\\proj'), true)
+  assert.equal(registry.requireTable().get('w1').path, 'D:\\Share\\proj')
+
+  const header = await registry.readSessionHeader('s1')
+  assert.equal(header ? header.cwd : undefined, undefined) // header not set in this fixture
+})

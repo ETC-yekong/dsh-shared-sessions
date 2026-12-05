@@ -12,7 +12,7 @@
  * a reboot into the other OS. This plugin translates working-directory paths
  * between the two spellings at runtime.
  *
- * Two layers, each independently useful:
+ * Three layers, each independently useful:
  *   1. Data layer (cordis.patch.yml): redirects session transcripts, storage
  *      blobs, and attachments into the shared volume (sidecar -> env ->
  *      default dsh home). Works without this Host plugin, so a boot without
@@ -22,6 +22,16 @@
  *      and `set`/`ensure` translate the recorded spelling into the native one
  *      before any filesystem access. `header.cwd` and the persisted log are
  *      never rewritten: the session identity stays global.
+ *   3. Workspace layer (lib/workspace.js): the `workspaceRegistry` service
+ *      validates session attachment directly against the stored path
+ *      spellings (`realpathNormalize(header.cwd)` vs. the stored
+ *      `record.path`), bypassing the `workingDirectory` service entirely —
+ *      a session recorded on the other OS failed to attach with
+ *      `its cwd resolves to '/home/yekong/E:\...'`. This layer presents a
+ *      NATIVE view of the shared records at every registry read boundary
+ *      (candidate membership, header indexing, table reads, attach-time
+ *      header reads) while the durable spellings stay untouched, so a
+ *      session recorded on either OS attaches correctly on both.
  *
  * Configuration comes from the exported `Config` schema (see lib/config.js):
  * a real `@deepseek-ai/schemastery` install renders a native settings-page
@@ -36,6 +46,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createTranslator } from './lib/translate.js'
 import { createConfig, readLiveConfig } from './lib/config.js'
+import { wrapWorkspaceRegistry } from './lib/workspace.js'
 
 /**
  * `@deepseek-ai/cordis` symbols are registered in the global symbol registry
@@ -167,6 +178,8 @@ function resolveSchemastery() {
 }
 
 export const Config = createConfig(resolveSchemastery)
+
+export { wrapWorkspaceRegistry } from './lib/workspace.js'
 
 /**
  * Wrap one method of the WorkingDirectoryService instance. The value reachable
@@ -306,6 +319,25 @@ export function apply(ctx, config = {}) {
       for (const name of METHODS) unwrapMethod(service, name)
     }
     if (typeof ctx.effect === 'function') ctx.effect(() => disposer, 'dsh-shared-sessions: translation')
+    else disposer()
+  })
+
+  /**
+   * Workspace layer: the registry validates session attachment against the
+   * stored path spellings directly. Same live-config, same in-place wrapper
+   * pattern as the directory layer; the returned disposer restores on
+   * HMR/config reload. The registry must be ACTIVE (its table indexed and
+   * entities built) before we wrap it and rebuild the entity snapshots, so
+   * this runs behind `ctx.inject` like the directory service.
+   */
+  ctx.inject(['workspaceRegistry'], (scope) => {
+    const registry = scope.workspaceRegistry?.[ORIGINAL] ?? scope.workspaceRegistry
+    if (!registry) {
+      ctx.logger.warn('dsh-shared-sessions: workspaceRegistry service unavailable; workspace attach validation translation disabled')
+      return
+    }
+    const disposer = wrapWorkspaceRegistry(registry, translatorFor)
+    if (typeof ctx.effect === 'function') ctx.effect(() => disposer, 'dsh-shared-sessions: workspace attach translation')
     else disposer()
   })
 }

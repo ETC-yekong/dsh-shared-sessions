@@ -19,7 +19,7 @@ Linux 的 `~/.dsh`。双系统共用同一工作区时，Windows 里开的会话
   （例如 Windows `D:\Share\proj` ↔ Linux `/run/media/share/proj`），
   会话恢复或工具读写会失败。
 
-本插件分两层解决：
+本插件分三层解决：
 
 1. **数据层**（`cordis.patch.yml`）：把三个持久数据后端（会话日志
    `session-persistence-jsonl`、存储 `storage-json`、附件 `attachment-local`）
@@ -27,6 +27,14 @@ Linux 的 `~/.dsh`。双系统共用同一工作区时，Windows 里开的会话
 2. **目录层**（`index.js`，Host 插件）：包装 `workingDirectory` 服务，运行时把
    工作目录路径在两个系统的写法之间翻译，保证会话恢复、工具读写、沙箱边界都拿到
    本系统能用的路径。
+3. **工作区层**（`lib/workspace.js`，Host 插件）：`workspaceRegistry` 服务校验
+   会话归属时**直接**对存储的路径写法做规范化（`realpathNormalize(header.cwd)`
+   与存储的 `record.path` 比较），不走 `workingDirectory`，因此跨系统会话在另一
+   台机器上会以
+   `cannot attach session ... its cwd resolves to '/home/yekong/E:\...'` 失败。
+   该层在 registry 的每个读取边界（成员剪枝、表读取、头部索引、attach 校验头部
+   读取）呈现**本系统拼写**的视图，存进去的路径写法原样保留——会话在哪个系统创建
+   都能在两边正常归属。
 
 会话身份始终不变：不修改 `header.cwd`、不移动日志物理布局，切换系统靠会话全局
 唯一 id 继续。
@@ -156,6 +164,10 @@ profile。本地安装便于热迭代；改动 `client.js` / `package.json` 后�
   可见。
 - **沙箱边界跟随**：workspace-write 沙箱根取自翻译后的 `workingDirectory.get(session)`，
   所以工具读写共享分区时边界自动放行。
+- **workspace 归属跨系统**：先前在 A 系统创建、归属到某个 workspace 的会话，切换
+  到 B 系统后也能通过 attach 校验并被正确分组——工作区层在 registry 读取边界呈现
+  本系统拼写，成员剪枝与 attach 校验都按本系统路径进行；存储的路径写法永不改写
+  （会话身份保持全局一致）。
 - **不要修改 header.cwd / 日志布局**：本插件不改会话身份与物理布局，请勿自行改写，
   否则可能产生重复会话 id。
 
@@ -178,6 +190,11 @@ profile。本地安装便于热迭代；改动 `client.js` / `package.json` 后�
 - **切到另一系统看不到会话**：确认两个 dataRoot 栏都已填写当前系统对应的写法并
   重启过客户端；可检查 `<dsh-home>/shared-sessions/data-root.json` 是否已生成且内容
   正确。历史用户若仍用 `$DSH_SHARED_DATA_ROOT`，该变量仍会生效。
+- **workspace attach 仍失败（`cannot attach session ...`）**：工作区层只翻译
+  **挂载规则里登记过**的路径前缀。若报错路径（如 `E:\Projects\...`）不在任何
+  `mounts` 项的 `windows` 前缀下，翻译不会命中——请为该路径补充一个挂载对
+  （例如 `{ windows: 'E:\\Projects', linux: '/run/media/share/Projects' }`，两侧都要
+  是这一物理目录的真实写法），或把项目放进已登记的共享卷内。
 
 ---
 
@@ -213,10 +230,11 @@ profile。本地安装便于热迭代；改动 `client.js` / `package.json` 后�
 ## Project layout / 目录结构
 
 ```
-index.js             Host 插件：Config schema + workingDirectory 包装 + sidecar 同步
+index.js             Host 插件：Config schema + workingDirectory 包装 + workspace registry 包装 + sidecar 同步
 client.js            客户端插件：settings.section + plugins.row.config 设置入口
 lib/translate.js     纯函数路径翻译（前缀匹配 / 分隔符转换 / 幂等）
 lib/config.js        自适应 Config（schemastery volatile 表单 / 零依赖回退）
+lib/workspace.js     workspaceRegistry 路径翻译层（读取边界 native 视图，存储拼写保留）
 cordis.patch.yml     bundle patch：数据层重定向 + 插件行注册
 locale/              插件元数据（en/zh）
 icon.svg             图标

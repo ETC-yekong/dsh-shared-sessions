@@ -29,7 +29,7 @@ function makeService() {
   return { service, calls }
 }
 
-function makeCtx(scopeWorkingDirectory) {
+function makeCtx(scopeWorkingDirectory, scopeWorkspaceRegistry) {
   // Deliberately lacks `ctx.on`: apply() gates its sidecar persistence behind
   // `typeof ctx.on`, so unit tests never touch the real ~/.dsh home. The
   // sidecar helpers are exercised directly with an injected temp directory.
@@ -38,8 +38,13 @@ function makeCtx(scopeWorkingDirectory) {
     logger: { warn() {} },
     effect(fn, label) { effects.push({ fn, label }) },
     inject(deps, callback) {
-      assert.deepEqual(deps, ['workingDirectory'])
-      callback({ workingDirectory: scopeWorkingDirectory })
+      if (deps.length === 1 && deps[0] === 'workingDirectory') {
+        callback({ workingDirectory: scopeWorkingDirectory })
+      } else if (deps.length === 1 && deps[0] === 'workspaceRegistry') {
+        callback({ workspaceRegistry: scopeWorkspaceRegistry })
+      } else {
+        assert.fail(`unexpected inject deps: ${JSON.stringify(deps)}`)
+      }
     },
   }
   return { ctx, effects }
