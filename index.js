@@ -228,6 +228,19 @@ function unwrapMethod(instance, name) {
 }
 
 export function apply(ctx, config = {}) {
+  const log = (message, ...rest) => {
+    try {
+      if (typeof ctx?.logger?.info === 'function') ctx.logger.info(message, ...rest)
+      else console.log(`[dsh-shared-sessions] ${message}`, ...rest)
+    } catch { /* never let logging break the plugin */ }
+  }
+  const warn = (message, ...rest) => {
+    try {
+      if (typeof ctx?.logger?.warn === 'function') ctx.logger.warn(message, ...rest)
+      else console.warn(`[dsh-shared-sessions] ${message}`, ...rest)
+    } catch { /* never let logging break the plugin */ }
+  }
+  log('apply running (plugin instance entered apply)')
   /**
    * Read the live values on EVERY use instead of once at apply time: on the
    * volatile path a settings-page edit only rewrites the running references
@@ -274,8 +287,9 @@ export function apply(ctx, config = {}) {
    */
   ctx.inject(['workingDirectory'], (scope) => {
     const service = scope.workingDirectory?.[ORIGINAL] ?? scope.workingDirectory
+    log('workingDirectory inject callback fired; service is', typeof service === 'object' && service !== null ? 'present' : 'missing')
     if (!service) {
-      ctx.logger.warn('dsh-shared-sessions: workingDirectory service unavailable; directory translation disabled')
+      warn('workingDirectory service unavailable; directory translation disabled')
       return
     }
 
@@ -310,16 +324,18 @@ export function apply(ctx, config = {}) {
     })
 
     if (!wrappedAny && !service.get[WRAPPED]) {
-      ctx.logger.warn('dsh-shared-sessions: workingDirectory methods not wrapped; directory translation disabled')
+      warn('workingDirectory methods not wrapped; directory translation disabled')
       return
     }
 
     // Restore the original methods on disposal (HMR/config reload).
     const disposer = () => {
       for (const name of METHODS) unwrapMethod(service, name)
+      log('workingDirectory wrappers restored')
     }
     if (typeof ctx.effect === 'function') ctx.effect(() => disposer, 'dsh-shared-sessions: translation')
     else disposer()
+    log('workingDirectory wrappers installed (directory + get)')
   })
 
   /**
@@ -332,13 +348,21 @@ export function apply(ctx, config = {}) {
    */
   ctx.inject(['workspaceRegistry'], (scope) => {
     const registry = scope.workspaceRegistry?.[ORIGINAL] ?? scope.workspaceRegistry
+    log('workspaceRegistry inject callback fired; registry is', typeof registry === 'object' && registry !== null ? 'present' : 'missing')
     if (!registry) {
-      ctx.logger.warn('dsh-shared-sessions: workspaceRegistry service unavailable; workspace attach validation translation disabled')
+      warn('workspaceRegistry service unavailable; workspace attach validation translation disabled')
       return
     }
     const disposer = wrapWorkspaceRegistry(registry, translatorFor)
-    if (typeof ctx.effect === 'function') ctx.effect(() => disposer, 'dsh-shared-sessions: workspace attach translation')
-    else disposer()
+    if (typeof ctx.effect === 'function') {
+      ctx.effect(() => () => {
+        disposer()
+        log('workspaceRegistry wrappers restored')
+      }, 'dsh-shared-sessions: workspace attach translation')
+    } else {
+      disposer()
+    }
+    log('workspaceRegistry wrappers installed')
   })
 }
 

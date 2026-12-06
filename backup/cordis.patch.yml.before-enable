@@ -1,0 +1,111 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: trae
+    model: DeepSeek-V4-Flash-Official
+- id: dsh-connect-trae
+  name: dsh-connect-trae
+  config:
+    showPointsInMainUi: true
+    regions:
+      ai:
+        enabled: true
+        lastCatalog: []
+        enabledModelIds: []
+        imageModelIds: []
+        drawImageEnabled: false
+        contextBudgets: {}
+        thinkingEfforts: {}
+        creditPosition: composer
+        pool:
+          autoCheckin: false
+          enabled: false
+          targetModelId: ""
+          memberAccountIds: []
+          probeInputTokens: 0
+          perAccountCheckinDevice: false
+      enterprise:
+        enabled: false
+        lastCatalog: []
+        enabledModelIds: []
+        imageModelIds: []
+        drawImageEnabled: false
+        contextBudgets: {}
+        thinkingEfforts: {}
+        creditPosition: composer
+        pool:
+          autoCheckin: false
+          enabled: false
+          targetModelId: ""
+          memberAccountIds: []
+          probeInputTokens: 0
+          perAccountCheckinDevice: false
+      cn:
+        enabled: true
+        lastCatalog:
+          - id: DeepSeek-V4-Flash-Official
+            name: DeepSeek-V4-Flash
+            contextWindow: 200000
+            input:
+              - text
+          - id: DeepSeek-V4-Pro-Official
+            name: DeepSeek-V4-Pro
+            contextWindow: 200000
+            input:
+              - text
+          - id: glm-5.2
+            name: GLM-5.2
+            contextWindow: 200000
+            input:
+              - text
+          - id: kimi-k2.6
+            name: Kimi-K2.6
+            contextWindow: 200000
+            input:
+              - text
+        enabledModelIds:
+          - DeepSeek-V4-Flash-Official
+        imageModelIds:
+          - DeepSeek-V4-Flash-Official
+        drawImageEnabled: false
+        contextBudgets: {}
+        thinkingEfforts: {}
+        creditPosition: composer
+        pool:
+          autoCheckin: true
+          enabled: false
+          targetModelId: ""
+          memberAccountIds:
+            - 8d8476fd1ab30771828bbbb5
+          probeInputTokens: 0
+          perAccountCheckinDevice: false
+    accounts:
+      cn: 8d8476fd1ab30771828bbbb5
+- id: extra-paths
+  name: dsh-extra-paths
+  config:
+    paths:
+      - path: /run/media/yekong/Share/Projects/Waybar-Studio/
+        access: write
+        surfaces:
+          - fs
+          - shell
+# dsh-shared-sessions example config: replace windows with YOUR drive spelling.
+- id: dsh-shared-sessions
+  name: dsh-shared-sessions
+  config:
+    enabled: true
+    fsType: auto
+    mounts:
+      - windows: E:\
+        linux: /run/media/yekong/Share/
+    dataRootWindows: E:\
+    dataRootLinux: /run/media/yekong/Share/
+  disabled: false

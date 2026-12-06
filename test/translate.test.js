@@ -15,6 +15,20 @@ test('matchPrefix requires a component boundary', () => {
   assert.equal(matchPrefix('/run/media/share/a', '/run/media/share'), true)
 })
 
+test('matchPrefix: root spellings ending in a separator match any tail', () => {
+  // Drive/mount roots (`E:\`, `/mnt/share/`) stand at a component boundary
+  // themselves, so the next path component matches directly.
+  assert.equal(matchPrefix('E:\\Projects\\a', 'E:\\'), true)
+  assert.equal(matchPrefix('E:\\', 'E:\\'), true)
+  assert.equal(matchPrefix('/run/media/share/proj', '/run/media/share/'), true)
+  // A path shorter than the (separator-suffixed) root is NOT a match: the
+  // root is longer than the path, so it cannot be a prefix of it.
+  assert.equal(matchPrefix('/run/media/share', '/run/media/share/'), false)
+  // A separator-suffixed root must NOT match an unrelated drive letter etc.
+  assert.equal(matchPrefix('EX:\\a', 'E:\\'), false)
+  assert.equal(matchPrefix('/run/media/sharex/proj', '/run/media/share/'), false)
+})
+
 test('matchPrefix ignores case when asked', () => {
   assert.equal(matchPrefix('d:\\share\\a', 'D:\\Share', true), true)
   assert.equal(matchPrefix('d:\\share\\a', 'D:\\Share', false), false)
@@ -47,6 +61,22 @@ test('longest prefix wins', () => {
     { windows: 'D:\\Share', linux: '/run/media/share' },
   ], 'linux')
   assert.equal(t.toNative('D:\\Share\\proj'), '/run/media/share/proj')
+})
+
+test('root mounts translate the real user shape (drive root + trailing slash)', () => {
+  // The shape the settings page ships: `E:\` against `E:\Projects\...`,
+  // and the Linux mount spelled with a trailing slash.
+  const t = createTranslator([
+    { windows: 'E:\\', linux: '/run/media/yekong/Share/' },
+  ], 'linux')
+  assert.equal(t.toNative('E:\\Projects\\Plugin-Create\\x'), '/run/media/yekong/Share/Projects/Plugin-Create/x')
+  assert.equal(t.toNative('E:\\'), '/run/media/yekong/Share/')
+  // Windows side, same pair: mount root -> drive root, separator attaches.
+  const w = createTranslator([
+    { windows: 'E:\\', linux: '/run/media/yekong/Share/' },
+  ], 'win32')
+  assert.equal(w.toNative('/run/media/yekong/Share/Projects/x'), 'E:\\Projects\\x')
+  assert.equal(w.toNative('/run/media/yekong/Share/'), 'E:\\')
 })
 
 test('foreign output is idempotent when already native', () => {

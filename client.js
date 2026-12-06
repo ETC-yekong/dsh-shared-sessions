@@ -100,36 +100,72 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * A scope that forwards to the real configForms scope once that service
-     * appears. Subscribers are held here, so a page mounted before the
-     * service arrives repaints the moment it does.
+     * The configuration scope, fed by the `configForms` service served by the
+     * settings provider (`dsh-client-ui-settings`), whose activation is NOT
+     * ordered against this client package. Everything here is defensive:
+     *
+     * - `ctx.get('configForms')` is a SOFT probe (single-arg `ReflectService.get`,
+     *   returns `undefined` without throwing when the service is not yet
+     *   provided) — no hard `ctx.inject(['configForms'])` dependency, so a
+     *   boot that never composes the settings provider cannot take this
+     *   client down or leave it waiting on an inject that never fires.
+     * - The namespace a form writer targets is resolved from the settings
+     *   describe mirror (which lists every entry the Host actually serves),
+     *   and RE-BOUND whenever the mirror changes. Resolving our namespace
+     *   once at apply time is a real failure mode (see dsh-connect-trae):
+     *   the form controller is bound to its namespace forever, and an entry
+     *   that appears after the mirror's first load would write to a namespace
+     *   the Host does not serve — every write refused, controls still enabled.
+     * - Before the mirror answers, the scope reports `unavailable` with
+     *   `writable: false`, so the form renders read-only instead of offering
+     *   controls that cannot save.
      */
-    function lateBoundScope() {
+    function makeSettingsScope(getForms) {
+      let current;
+      let currentOff;
+      let refreshedOnce = false;
       const listeners = new Set();
-      let real;
-      let unsubscribe;
       const notify = () => { for (const listener of [...listeners]) listener(); };
-      return {
-        scope: {
-          getSnapshot: () => real?.getSnapshot()
-            ?? { status: 'loading', value: undefined, writable: false },
-          subscribe(listener) {
-            listeners.add(listener);
-            return () => { listeners.delete(listener); };
-          },
-          set(field, value) {
-            if (real === undefined) return Promise.resolve(false);
-            return real.set(field, value);
-          },
+      const scope = {
+        getSnapshot: () => current?.getSnapshot()
+          ?? { status: 'unavailable', value: undefined, writable: false },
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => { listeners.delete(listener); };
         },
-        attach(next) {
-          if (next === undefined) return;
-          unsubscribe?.();
-          real = next;
-          unsubscribe = next.subscribe(notify);
-          notify();
+        set(field, value) {
+          if (current === undefined) return Promise.resolve(false);
+          return current.set(field, value);
         },
       };
+      const rebind = () => {
+        let served;
+        try {
+          const view = getForms?.describe().getSnapshot().view;
+          // Exact id check, widened to a suffix/`include:`-style match like
+          // dsh-connect-trae does: a bundle-composed entry id can carry a
+          // namespace prefix that still ends in this plugin's id.
+          served = (view?.namespaces ?? []).find(
+            (entry) => entry.ns === NAMESPACE || /dsh-shared-sessions/i.test(entry.ns)
+          );
+        } catch { /* mirror not ready; stays unavailable */ }
+        const next = served === undefined || getForms === undefined
+          ? undefined
+          : getForms.get(served.ns);
+        if (next !== current) {
+          currentOff?.();
+          current = next;
+          currentOff = current?.subscribe(notify);
+          notify();
+        }
+        if (next === undefined && !refreshedOnce) {
+          refreshedOnce = true;
+          try { getForms?.describe().load?.(); } catch { /* best effort */ }
+        }
+      };
+      rebind();
+      try { getForms?.describe().subscribe?.(rebind); } catch { /* best effort */ }
+      return scope;
     }
 
     function useSnapshot(scope) {
@@ -138,7 +174,8 @@ window.__ModuleLoader__.load({
       return snapshot;
     }
 
-    const { scope, attach } = lateBoundScope();
+    /** The configuration scope, assigned in apply() once `configForms` is probed. */
+    let scope;
 
     /** The one-liner the Plugins list shows for this row's configuration. */
     function SharedSessionsSummary({ scope, t }) {
@@ -362,20 +399,41 @@ window.__ModuleLoader__.load({
         else registerLocales();
         const t = ctx.locale.bind(NAMESPACE);
 
-        // Late-bound: configForms is served by ui-settings, whose activation is
-        // not ordered against this plugin. Until it appears, the scope reports
-        // `loading` and the pages repaint once attach() fires.
-        ctx.inject(['configForms'], (child) => {
-          const { configForms } = child;
-          attach({
-            getSnapshot: () => configForms.get(NAMESPACE).getSnapshot(),
-            subscribe: (listener) => configForms.get(NAMESPACE).subscribe(listener),
-            set: (field, value) => configForms.get(NAMESPACE).set(field, value),
-          });
-        });
+        // Soft-probe the settings provider; never hard-inject it (its
+        // activation is not ordered against this client). `ctx.get(name)`
+        // returns undefined for an unregistered service instead of throwing.
+        const forms = ctx.get('configForms');
+        scope = makeSettingsScope(forms);
+
+        /**
+         * Register one slot entry with the catch INSIDE the callback.
+         * `slots.inject()` does not necessarily run its callback now: when the
+         * slot is not declared yet it subscribes and runs the callback LATER.
+         * A later throw is re-thrown by the renderer's `changed()` handler
+         * out of a `queueMicrotask`, where no call-site try/catch can reach
+         * it — that is how this client could take the page down (see
+         * dsh-connect-trae issue #74). Moving the catch inside the callback
+         * turns every refusal into a console line.
+         */
+        const registerSlot = (slotKey, describe, makeEntry) => {
+          const fail = (error) => console.error(`[dsh-shared-sessions] ${describe} failed to register (host provider unaffected):`, error);
+          try {
+            return ctx.slots.inject(slotKey, () => {
+              try {
+                return makeEntry();
+              } catch (error) {
+                fail(error);
+                return () => {};
+              }
+            });
+          } catch (error) {
+            fail(error);
+            return () => {};
+          }
+        };
 
         // Settings dialog: a nav row whose owned page is this configuration.
-        ctx.slots.inject('settings.section', () => ctx.slots.register({
+        registerSlot('settings.section', 'settings section page', () => ctx.slots.register({
           name: 'settings.section',
           id: NAMESPACE,
           order: 40,
@@ -384,14 +442,15 @@ window.__ModuleLoader__.load({
         }, SharedSessionsCard));
 
         // Plugins page: the row's configuration control (form + one-liner).
-        const registerRow = () => ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+        // Only registered while the Host actually serves our namespace (or
+        // when no configForms provider exists to tell us either way).
+        const registerRow = () => registerSlot('plugins.row.config', 'plugins row page', () => ctx.slots.register({
           name: 'plugins.row.config',
           key: ROW_KEY,
           locale: NAMESPACE,
         }, SharedSessionsCard));
-        const forms = ctx.get('configForms', false);
         if (typeof forms?.whileServed === 'function' && typeof ctx.effect === 'function') {
-          ctx.effect(() => forms.whileServed?.([NAMESPACE], registerRow) ?? registerRow(),
+          ctx.effect(() => forms.whileServed([NAMESPACE], registerRow) ?? registerRow(),
             'dsh-shared-sessions: row page while served');
         } else {
           registerRow();

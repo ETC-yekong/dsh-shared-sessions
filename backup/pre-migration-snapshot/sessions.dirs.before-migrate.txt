@@ -1,0 +1,8 @@
+总计 8
+drwxr-xr-x 1 yekong yekong 4096 12月 6日 14:03 .
+drwxrwxrwx 1 yekong yekong 4096 12月 5日 16:23 ..
+drwxr-xr-x 1 yekong yekong    0 12月 5日 16:23 --C-Users-Administrator-Documents-deepseek-harness-default-workspace--
+drwxr-xr-x 1 yekong yekong    0 12月 5日 16:23 --E-Projects-Plugin-Create--
+drwxr-xr-x 1 yekong yekong    0 12月 5日 16:23 --E-Projects-Plugin-Create-dsh-shared-sessions--
+drwx------ 1 yekong yekong    0 12月 6日 14:03 --run-media-yekong-Share-Projects-Plugin-Create--
+drwx------ 1 yekong yekong    0 12月 6日 14:03 --run-media-yekong-Share-Projects-Plugin-Create-dsh-shared-sessions--

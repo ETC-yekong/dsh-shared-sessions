@@ -1,0 +1,25 @@
+{
+  "name": "dsh-profile-web",
+  "private": true,
+  "dependencies": {
+    "ds-harness-remote": "^0.6.8",
+    "dsh-connect-trae": "4.19.6",
+    "dsh-extra-paths": "^0.4.0",
+    "dsh-shared-sessions": "github:ETC-yekong/dsh-shared-sessions",
+    "dsh-whale-widget": "github:MeteorNOX/DeepSeek-Balance-Whale-Widget",
+    "dshmarket": "1.85.2"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "dsh-whale-widget",
+        "dshmarket",
+        "ds-harness-remote",
+        "dsh-connect-trae",
+        "dsh-extra-paths"
+      ]
+    }
+  }
+}

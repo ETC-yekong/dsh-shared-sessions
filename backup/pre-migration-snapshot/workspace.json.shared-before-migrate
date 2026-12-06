@@ -1,0 +1,48 @@
+{
+  "unit": {
+    "name": "workspace",
+    "version": 2
+  },
+  "global": {
+    "initialized": true,
+    "workspaceIds": [
+      "88dbb1ea-1753-4d91-ba3e-8a5dea890b5e",
+      "74b77db2-7df9-4fd3-9504-b2aa6f2dd5e4",
+      "2b4f5e4a-eff8-47ec-9261-9c7050f625ff"
+    ],
+    "archivedSessionIds": [],
+    "pinnedSessionIds": [],
+    "defaultWorkspaceId": "2b4f5e4a-eff8-47ec-9261-9c7050f625ff"
+  },
+  "tables": {
+    "workspaces": {
+      "2b4f5e4a-eff8-47ec-9261-9c7050f625ff": {
+        "path": "C:\\Users\\Administrator\\Documents\\deepseek-harness\\default-workspace",
+        "title": "default-workspace",
+        "sessionIds": [
+          "session-e9c46562-4906-4727-a470-b8b6cbb8c8cd"
+        ],
+        "createdAt": "2026-12-05T08:23:24.037Z",
+        "updatedAt": "2026-12-05T08:23:24.068Z"
+      },
+      "74b77db2-7df9-4fd3-9504-b2aa6f2dd5e4": {
+        "path": "E:\\Projects\\Plugin-Create",
+        "title": "Plugin-Create",
+        "sessionIds": [
+          "session-65f770cb-dbc4-4364-93c7-74560d9b0049"
+        ],
+        "createdAt": "2026-12-05T08:23:37.030Z",
+        "updatedAt": "2026-12-06T06:03:16.483Z"
+      },
+      "88dbb1ea-1753-4d91-ba3e-8a5dea890b5e": {
+        "path": "E:\\Projects\\Plugin-Create\\dsh-shared-sessions",
+        "title": "dsh-shared-sessions",
+        "sessionIds": [
+          "session-d0aa4455-549b-406e-86c1-39d9658887c2"
+        ],
+        "createdAt": "2026-12-05T08:23:54.129Z",
+        "updatedAt": "2026-12-06T06:03:13.259Z"
+      }
+    }
+  }
+}
