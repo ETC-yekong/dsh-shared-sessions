@@ -45,7 +45,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createTranslator } from './lib/translate.js'
-import { createConfig, readLiveConfig } from './lib/config.js'
+import { buildPlainConfig, createConfig, readLiveConfig } from './lib/config.js'
 import { wrapWorkspaceRegistry } from './lib/workspace.js'
 
 /**
@@ -246,7 +246,14 @@ export function apply(ctx, config = {}) {
    * volatile path a settings-page edit only rewrites the running references
    * (no plugin restart), so enabled/mounts must not be captured here.
    */
-  const snapshot = () => readLiveConfig(config)
+  /**
+   * On DSH before 0.1.7, a registered `ctx.settings` namespace is the live
+   * source for plugin configuration; newer DSH keeps the loader's volatile
+   * config references and never sets these. Reading the scope on every call
+   * keeps settings-page edits live without a restart.
+   */
+  let legacySettingsScope = null
+  const snapshot = () => readLiveConfig(legacySettingsScope ? legacySettingsScope.get() : config)
 
   /**
    * Persist the current OS's data root into the sidecar immediately, and
@@ -278,6 +285,47 @@ export function apply(ctx, config = {}) {
     if (live.enabled === false || live.mounts.length === 0) return null
     return createTranslator(live.mounts, process.platform)
   }
+
+  /**
+   * DSH 0.1.0-0.1.6 exposed live plugin configuration through `ctx.settings`
+   * namespaces (`register`); 0.1.7+ replaced it with config-editor/configForms.
+   * Registering our namespace there makes the old settings page writable and
+   * makes `scope.get()` the authoritative live value for every snapshot.
+   */
+  ctx.inject(['settings'], (scope) => {
+    const service = scope.settings
+    if (!service || typeof service.register !== 'function') return
+    const z = resolveSchemastery()
+    if (!z || typeof z.object !== 'function') return
+    let registered
+    try {
+      const current = snapshot()
+      registered = service.register('dsh-shared-sessions', buildPlainConfig(z), {
+        base: {
+          enabled: current.enabled,
+          fsType: current.fsType,
+          mounts: current.mounts,
+          dataRootWindows: current.dataRootWindows,
+          dataRootLinux: current.dataRootLinux,
+        },
+      })
+    } catch (error) {
+      warn(`legacy settings namespace registration failed: ${error instanceof Error ? error.message : String(error)}`)
+      return
+    }
+    if (!registered || typeof registered.get !== 'function') return
+    legacySettingsScope = registered
+    syncSidecar(snapshot)
+    const off = typeof registered.watch === 'function'
+      ? registered.watch(() => syncSidecar(snapshot))
+      : undefined
+    const cleanup = () => {
+      if (typeof off === 'function') off()
+      if (legacySettingsScope === registered) legacySettingsScope = null
+    }
+    if (typeof scope.effect === 'function') scope.effect(() => cleanup, 'dsh-shared-sessions: legacy settings')
+    else if (typeof ctx.effect === 'function') ctx.effect(() => cleanup, 'dsh-shared-sessions: legacy settings')
+  })
 
   /**
    * Wait for the service instead of reading it blindly: bundle rows mount
@@ -334,7 +382,7 @@ export function apply(ctx, config = {}) {
       log('workingDirectory wrappers restored')
     }
     if (typeof ctx.effect === 'function') ctx.effect(() => disposer, 'dsh-shared-sessions: translation')
-    else disposer()
+    else log('ctx.effect unavailable; workingDirectory wrappers remain installed for this plugin lifetime')
     log('workingDirectory wrappers installed (directory + get)')
   })
 
@@ -345,25 +393,34 @@ export function apply(ctx, config = {}) {
    * HMR/config reload. The registry must be ACTIVE (its table indexed and
    * entities built) before we wrap it and rebuild the entity snapshots, so
    * this runs behind `ctx.inject` like the directory service.
+   *
+   * DSH 0.0.1-rc.1 and -rc.2 expose the same registry class as
+   * `ctx.workspace`; 0.0.1-rc.5 onward renamed the service to
+   * `ctx.workspaceRegistry`. Inject both (whichever exists fires), and keep
+   * the wrappers for the plugin lifetime when `ctx.effect` is unavailable.
    */
-  ctx.inject(['workspaceRegistry'], (scope) => {
-    const registry = scope.workspaceRegistry?.[ORIGINAL] ?? scope.workspaceRegistry
-    log('workspaceRegistry inject callback fired; registry is', typeof registry === 'object' && registry !== null ? 'present' : 'missing')
-    if (!registry) {
-      warn('workspaceRegistry service unavailable; workspace attach validation translation disabled')
-      return
-    }
-    const disposer = wrapWorkspaceRegistry(registry, translatorFor)
-    if (typeof ctx.effect === 'function') {
-      ctx.effect(() => () => {
-        disposer()
-        log('workspaceRegistry wrappers restored')
-      }, 'dsh-shared-sessions: workspace attach translation')
-    } else {
-      disposer()
-    }
-    log('workspaceRegistry wrappers installed')
-  })
+  const wrapWorkspaceService = (serviceName) => {
+    ctx.inject([serviceName], (scope) => {
+      const registry = scope[serviceName]?.[ORIGINAL] ?? scope[serviceName]
+      log(`${serviceName} inject callback fired; registry is`, typeof registry === 'object' && registry !== null ? 'present' : 'missing')
+      if (!registry) {
+        warn(`${serviceName} service unavailable; workspace attach validation translation disabled`)
+        return
+      }
+      const disposer = wrapWorkspaceRegistry(registry, translatorFor)
+      if (typeof ctx.effect === 'function') {
+        ctx.effect(() => () => {
+          disposer()
+          log(`${serviceName} wrappers restored`)
+        }, `dsh-shared-sessions: ${serviceName} attach translation`)
+      } else {
+        log('ctx.effect unavailable; workspace wrappers remain installed for this plugin lifetime')
+      }
+      log(`${serviceName} wrappers installed`)
+    })
+  }
+  wrapWorkspaceService('workspaceRegistry')
+  wrapWorkspaceService('workspace')
 }
 
 export default {

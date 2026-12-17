@@ -168,13 +168,49 @@ window.__ModuleLoader__.load({
       return scope;
     }
 
+    /**
+     * DSH 0.1.0 through 0.1.6 expose the settings transport as
+     * `ctx.settingsScope` instead of `ctx.configForms`: `bind({ namespace })`
+     * returns a scope with the same snapshot/subscribe/set surface, except
+     * `set` resolves `void` rather than a boolean. Adapt that shape so the
+     * same form works on those releases too. DSH 0.0.1 had neither service,
+     * so the form stays unavailable there and configuration is done through
+     * the profile's cordis.patch.yml.
+     */
+    function makeLegacySettingsScope(binder) {
+      let controller;
+      try {
+        controller = binder.bind({ namespace: NAMESPACE });
+      } catch { /* namespace contract unavailable; fall through */ }
+      if (!controller) {
+        return {
+          getSnapshot: () => ({ status: 'unavailable', value: undefined, writable: false }),
+          subscribe() { return () => {}; },
+          set() { return Promise.resolve(false); },
+        };
+      }
+      return {
+        getSnapshot: () => {
+          try {
+            return controller.getSnapshot();
+          } catch {
+            return { status: 'unavailable', value: undefined, writable: false };
+          }
+        },
+        subscribe(listener) { return controller.subscribe(listener); },
+        set(field, value) {
+          return Promise.resolve(controller.set(field, value)).then(() => true);
+        },
+      };
+    }
+
     function useSnapshot(scope) {
       const [snapshot, setSnapshot] = React.useState(() => scope.getSnapshot());
       React.useEffect(() => scope.subscribe(() => setSnapshot(scope.getSnapshot())), [scope]);
       return snapshot;
     }
 
-    /** The configuration scope, assigned in apply() once `configForms` is probed. */
+    /** The configuration scope, assigned in apply() once a settings service is probed. */
     let scope;
 
     /** The one-liner the Plugins list shows for this row's configuration. */
@@ -402,8 +438,17 @@ window.__ModuleLoader__.load({
         // Soft-probe the settings provider; never hard-inject it (its
         // activation is not ordered against this client). `ctx.get(name)`
         // returns undefined for an unregistered service instead of throwing.
+        // `configForms` is DSH 0.1.7+; 0.1.0-0.1.6 provide `settingsScope`,
+        // which binds a namespace directly.
         const forms = ctx.get('configForms');
-        scope = makeSettingsScope(forms);
+        if (forms !== undefined && forms !== null) {
+          scope = makeSettingsScope(forms);
+        } else {
+          const legacy = ctx.get('settingsScope');
+          scope = legacy && typeof legacy.bind === 'function'
+            ? makeLegacySettingsScope(legacy)
+            : makeSettingsScope(undefined);
+        }
 
         /**
          * Register one slot entry with the catch INSIDE the callback.

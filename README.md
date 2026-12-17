@@ -1,6 +1,6 @@
 # dsh-shared-sessions
 
-> 当前版本 / Current version：**0.2.1**（支持 DSH 0.3.0 的 `latest` 与 `next` 发布，并保留原有 0.2.x 兼容声明；见[运行要求](#requirements--运行要求)）。
+> 当前版本 / Current version：**0.2.3**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到当前 `0.3.0-rc.4` 的全部已发布版本，含 npm `latest` / `next` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
 
 Dual-boot shared-data sessions for DeepSeek Harness (DSH): keep one set of sessions
 on a volume shared between Windows and Linux, and continue exactly the same sessions
@@ -68,6 +68,33 @@ github:<your-account>/dsh-shared-sessions
 > **更新已安装版本**：DSH 0.3.0 在 HMR 下会拒绝再次安装同一个已安装的 spec
 >（返回 `already-installed`）。请先在 Plugins 页移除旧版本，再按上述步骤安装新
 > 版本；安装后如未立即加载，对插件行做一次 enabled 切换并刷新浏览器页面。
+>
+> **旧版 DSH（0.1.7 之前）**：插件管理页尚未提供 Add plugin 时，请在终端使用
+> `dsh plugin --profile <profile> add github:<your-account>/dsh-shared-sessions`
+> 安装，并把配置写进 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`。
+
+### Windows Desktop client / Windows 桌面客户端
+
+官方 Windows 桌面客户端使用与 Web 相同的插件管理器、插件图、Host 服务和
+`dsh.client` 客户端机制，本插件直接通过桌面端的 **Plugins → Add plugin** 即可安装
+和更新。截至 2026-12-17，官方 Windows 桌面客户端的 `stable` / `develop` /
+`nightly` 更新源版本均为 **0.3.0-rc.4**，安装包内的 `@deepseek-ai/dsh` 与
+`@deepseek-ai/dsh-desktop-runtime` 也都是 **0.3.0-rc.4**，已包含在本插件的
+`engines.dsh` 支持范围内。
+
+- 默认 profile 为 `desktop`，位于 `%USERPROFILE%\.dsh\profiles\desktop`
+  （设置了 `DSH_HOME` 时以 `$DSH_HOME` 为准）。
+- 会话、存储、工作区、附件和插件配置仍放在 `$DSH_HOME` 下；本插件的每系统 sidecar
+  文件位于 `$DSH_HOME/shared-sessions/data-root.json`（默认 Windows 为
+  `%USERPROFILE%\.dsh\shared-sessions\data-root.json`，Linux 为
+  `~/.dsh/shared-sessions/data-root.json`）。
+- 可以直接在桌面端的 **Plugins** 页安装/更新；也可以在**完全退出桌面端**后，
+  用桌面端自带的 `dsh` 命令管理 `desktop` profile：
+  `dsh plugin --profile desktop add github:<your-account>/dsh-shared-sessions`。
+  不要用 npm 单独安装的 `dsh` 去修改 `desktop` profile。
+- 桌面端已自带所需 Node.js 与 pnpm，不需要另外安装 Node.js。
+- 更新插件后如未重新加载，重启桌面客户端；数据根目录的改动仍要等数据后端下次启动
+  （即重启桌面端）后才生效。
 
 ### From a local folder (development) / 本地目录安装（开发用）
 
@@ -88,8 +115,9 @@ enabled 切换（先关再开）触发重组；`client.js` 的改动也会通过
 
 ## Configuration / 配置
 
-安装后，在 DSH 的设置界面里有两处入口（插件自带客户端插件注册，浏览器端渲染原生
-表单，不依赖手写 YAML）：
+安装后，在 DSH 的设置界面里可看到配置页（0.1.7+ 有两处入口：Settings 侧栏与
+Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；0.0.1 无在线
+配置表单，请直接写 profile 的 `cordis.patch.yml`）：
 
 1. **Settings（设置）侧栏**：打开设置后，导航栏会出现一条 **Shared sessions /
    共享会话**，点开即是本插件的配置页。
@@ -212,19 +240,33 @@ enabled 切换（先关再开）触发重组；`client.js` 的改动也会通过
 
 ### Supported DSH versions / 支持的 DSH 版本
 
-**范围**：`engines.dsh` 保留原 0.2.x 分段范围，并加上 `^0.3.0-rc.3`：
+**范围**：`engines.dsh` 覆盖从最初版本 `0.0.1-rc.1` 到当前全部已发布版本，并覆盖
+后续 0.3.x 正式版：
 
 ```
->=0.2.0-0 <0.2.1-0 || >=0.2.1-0 <0.2.2-0 || >=0.2.2-0 <0.2.3-0
-|| >=0.2.3-0 <0.2.4-0 || >=0.2.4-0 <0.3.0-0 || ^0.3.0-rc.3
+>=0.0.1-0 <0.0.2-0 || >=0.1.0-0 <0.1.1-0 || >=0.1.1-0 <0.1.2-0
+|| >=0.1.2-0 <0.1.3-0 || >=0.1.3-0 <0.1.4-0 || >=0.1.5-0 <0.1.6-0
+|| >=0.1.6-0 <0.1.7-0 || >=0.1.7-0 <0.2.0-0 || >=0.2.0-0 <0.2.1-0
+|| >=0.2.1-0 <0.2.2-0 || >=0.2.2-0 <0.2.3-0 || >=0.2.3-0 <0.2.4-0
+|| >=0.2.4-0 <0.3.0-0 || >=0.3.0-0 <0.4.0-0
 ```
 
-当前已发布且受支持的版本（截至 2026-12-17 检查 npm registry）：
+当前已发布且受支持的版本（截至 2026-12-17 检查 npm registry，共 55 个）：
 
 ```
-0.3.0-rc.3   （npm latest）
-0.3.0-rc.4   （npm next / 预览版）
-0.2.x 版本线  （保留原有兼容声明，legacy）
+0.0.1  rc.1 rc.2 rc.5
+0.1.0  rc.2 rc.3 rc.6 rc.7 rc.8
+0.1.1  rc.1 rc.2
+0.1.2  alpha.2 alpha.3 alpha.4 alpha.5 rc.1
+0.1.3  alpha.2
+0.1.5  alpha.1 alpha.2 rc.1 rc.2 rc.3
+0.1.6  alpha.1 alpha.2
+0.1.7  alpha.1 alpha.2 rc.1 rc.2
+0.2.0  rc.1 rc.2
+0.2.1  alpha.1 alpha.2 alpha.3 alpha.4 alpha.5 rc.1 rc.2 rc.3 rc.4 rc.5
+0.2.2  alpha.2 alpha.3 rc.1 rc.2 rc.3 rc.4 rc.5
+0.2.3  alpha.1 alpha.2 alpha.3 alpha.4
+0.3.0  alpha.1 rc.1 rc.2 rc.3 rc.4
 ```
 
 后续 0.3.x 正式版（如 `0.3.0`、`0.3.1`、`0.3.9`）以及 `0.3.0` 的后续预发布版
@@ -234,14 +276,30 @@ enabled 切换（先关再开）触发重组；`client.js` 的改动也会通过
 **注意事项**：
 
 - DSH 目前仍无正式稳定版：npm `latest` 标签指向 `0.3.0-rc.3`，`next` 指向
-  `0.3.0-rc.4`。本插件按「支持 0.3.x 版本线」处理，同时覆盖这两个标签。
-- 0.2.x 为 legacy 兼容声明；**不支持** 0.1.x、0.0.x 及未来的 0.4.x
-  （`engines.dsh` 会拒绝这些版本）。
+  `0.3.0-rc.4`。
+- 官方 Windows 桌面客户端的 `stable` / `develop` / `nightly` 更新源当前均为
+  `0.3.0-rc.4`（内置 dsh 运行时同为 `0.3.0-rc.4`），由同一 `engines.dsh` 范围覆盖。
+- **仅不支持**未来的 0.4.x（`engines.dsh` 目前到 `<0.4.0-0`）。
+
+**旧版本兼容性说明**：
+
+- 工作区层同时支持最早 `0.0.1-rc.1` / `0.0.1-rc.2` 的 `ctx.workspace` 服务名和
+  `0.0.1-rc.5` 起的 `ctx.workspaceRegistry`；会话成员接口同时兼容旧
+  `host.sessionPath` 与新 `host.candidateMatches` / `host.sessionHeader`。
+- 客户端配置表单：DSH 0.1.0–0.1.6 使用旧 `ctx.settingsScope`，0.1.7 起使用
+  `ctx.configForms`，插件均能适配；DSH 0.0.1 尚无这两种配置服务，设置页只显示配置
+  不可用，请在 profile 的 `cordis.patch.yml` 中填写本插件配置。
+- `workingDirectory` 服务从 `0.2.1-alpha.2` 才开始提供。因此 `0.0.1-rc.1` 至
+  `0.2.1-alpha.1` 的 DSH 上，**目录翻译层不会挂载**（数据层与工作区层仍生效）；
+  这些旧版本若要完整翻译工具/沙箱使用的会话 cwd，需要 DSH 自身提供
+  `workingDirectory` 服务，属旧版 DSH 的架构限制。
+- `storage-json` 等数据后端行只存在于 Web/Desktop 组合中；在未挂载该行的旧
+  profile 中，对应 patch 会被跳过，其余数据层重定向仍然生效。
 
 ### Node.js
 
 - DSH 0.3.0 要求 Node.js `^24.22.3 || >=26.13.1`（24.x 需为 24.22.3 或更高，
-  26.x 需为 26.13.1 或更高）；仍使用 0.2.x 时按其自身要求执行。
+  26.x 需为 26.13.1 或更高）；更早的 DSH 版本按其自身要求执行。
 
 ---
 
@@ -252,15 +310,16 @@ index.js             Host 插件：Config schema + workingDirectory 包装 + wor
 client.js            客户端插件：settings.section + plugins.row.config 设置入口
 lib/translate.js     纯函数路径翻译（前缀匹配 / 分隔符转换 / 幂等）
 lib/config.js        自适应 Config（schemastery volatile 表单 / 零依赖回退）
-lib/workspace.js     workspaceRegistry 路径翻译层（indexHeaders 解析前翻译 + 启动后重建索引；读取边界 native 视图，存储拼写保留）
+lib/workspace.js     工作区 registry 路径翻译层（兼容 workspace / workspaceRegistry；indexHeaders 解析前翻译 + 启动后重建索引；读取边界 native 视图，存储拼写保留）
 cordis.patch.yml     bundle patch：数据层重定向 + 插件行注册
 locale/              插件元数据（en/zh）
 icon.svg             图标
 test/                单元测试（node --test）
 ```
 
-`client.js` 运行在浏览器里，通过 `configForms` 服务读写 profile 中同一份配置；编辑
-保存后由 Host 侧 `settings` 事件实时同步，无需重启。数据层的 `dataRootWindows` /
+`client.js` 运行在浏览器里，通过 `configForms`（0.1.7+）或旧 `settingsScope`
+（0.1.0–0.1.6）服务读写 profile 中同一份配置；编辑保存后由 Host 侧 `settings` 事件
+实时同步，无需重启。数据层的 `dataRootWindows` /
 `dataRootLinux` 字段由 Host 插件同步到一个每系统一个的 sidecar 文件
 （`<dsh-home>/shared-sessions/data-root.json`），`cordis.patch.yml` 中的 `!!js`
 表达式在数据后端构造时读取它。
@@ -268,6 +327,29 @@ test/                单元测试（node --test）
 ---
 
 ## Changelog / 更新记录
+
+### 0.2.3
+
+- 将 `engines.dsh` 扩展到 DSH 最初版本 `0.0.1-rc.1` 到当前 `0.3.0-rc.4` 的全部
+  55 个已发布版本，覆盖 0.0.1 / 0.1.x / 0.2.x / 0.3.x 全版本线。
+- Host 工作区层同时兼容 0.0.1-rc.1 / -rc.2 的 `ctx.workspace` 与后续的
+  `ctx.workspaceRegistry`，并同时适配旧 `host.sessionPath` 与新
+  `host.candidateMatches` / `host.sessionHeader` 会话成员接口。
+- Client 移除对 `@deepseek-ai/dsh-client-ui-plugin-manager` 的 manifest 注入依赖
+  （该包在 0.1.7 之前不存在），并兼容旧 `ctx.settingsScope`（0.1.0–0.1.6）与
+  `ctx.configForms`（0.1.7+）；Host 侧同时通过旧 `ctx.settings.register` 注册配置
+  命名空间，使 0.1.0–0.1.6 的设置页可以读写本插件配置。
+- 在 README 中补充旧版本限制：`0.2.1-alpha.2` 之前的 DSH 没有
+  `workingDirectory` 服务，目录翻译层不会挂载；DSH 0.0.1 没有配置表单服务，需在
+  profile 的 `cordis.patch.yml` 中配置。
+
+### 0.2.2
+
+- 适配官方 Windows 桌面客户端最新版：对应客户端 `stable` / `develop` /
+  `nightly` 更新源 `0.3.0-rc.4`（内置 `@deepseek-ai/dsh` 与
+  `dsh-desktop-runtime` 0.3.0-rc.4），与 0.2.1 的 0.3.x 兼容范围一致。
+- README 增加 Windows 桌面客户端的 `desktop` profile、sidecar 路径、安装/更新方式
+  以及桌面端自带 Node.js/pnpm 的说明。
 
 ### 0.2.1
 

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildVolatileConfig,
+  buildPlainConfig,
   buildFallbackConfig,
   createConfig,
   readLiveConfig,
@@ -132,4 +133,13 @@ volatileTS('volatile schema is a native config schema (settings page)', () => {
   assert.equal(Reflect.get(Config, native), true, 'carries Symbol.for("schemastery")')
   assert.equal(typeof Reflect.get(Config, 'type'), 'string')
   assert.ok(Reflect.get(Config, 'meta') !== null && typeof Reflect.get(Config, 'meta') === 'object')
+})
+
+volatileTS('plain schema validates to plain values for the old settings API', () => {
+  const Config = buildPlainConfig(z)
+  const ok = Config['~standard'].validate({})
+  assert.ok(!ok.issues)
+  assert.equal(typeof ok.value.enabled, 'boolean')
+  assert.equal(ok.value.enabled, true)
+  assert.deepEqual(ok.value.mounts, [])
 })

@@ -121,6 +121,15 @@ test('host.sessionHeader presents the native cwd to grouping consumers', () => {
   assert.equal(registry.host.sessionHeader('s2').cwd, '/run/media/share/other')
 })
 
+test('legacy host.sessionPath presents the native spelling', () => {
+  const registry = makeRegistry()
+  registry.host.sessionPath = (id) => registry.sessionPaths.get(id)
+  registry.sessionPaths.set('s1', 'D:\\Share\\proj')
+  wrapWorkspaceRegistry(registry, translatorFor)
+  assert.equal(registry.host.sessionPath('s1'), '/run/media/share/proj')
+  assert.equal(registry.host.sessionPath('missing'), undefined)
+})
+
 test('makeRegistry hosts a sessionHeader by default (raw index)', () => {
   const registry = makeRegistry()
   registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })

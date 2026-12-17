@@ -29,7 +29,7 @@ function makeService() {
   return { service, calls }
 }
 
-function makeCtx(scopeWorkingDirectory, scopeWorkspaceRegistry) {
+function makeCtx(scopeWorkingDirectory, scopeWorkspaceRegistry, scopeWorkspace, scopeSettings) {
   // Deliberately lacks `ctx.on`: apply() gates its sidecar persistence behind
   // `typeof ctx.on`, so unit tests never touch the real ~/.dsh home. The
   // sidecar helpers are exercised directly with an injected temp directory.
@@ -42,6 +42,10 @@ function makeCtx(scopeWorkingDirectory, scopeWorkspaceRegistry) {
         callback({ workingDirectory: scopeWorkingDirectory })
       } else if (deps.length === 1 && deps[0] === 'workspaceRegistry') {
         callback({ workspaceRegistry: scopeWorkspaceRegistry })
+      } else if (deps.length === 1 && deps[0] === 'workspace') {
+        callback({ workspace: scopeWorkspace })
+      } else if (deps.length === 1 && deps[0] === 'settings') {
+        callback({ settings: scopeSettings })
       } else {
         assert.fail(`unexpected inject deps: ${JSON.stringify(deps)}`)
       }
@@ -227,6 +231,62 @@ test('disposer restores original methods', async () => {
   disposer()
   // Restored to original implementation
   assert.equal(service.get({ id: 'x' }), 'D:\\Share\\proj')
+})
+
+test('early DSH `workspace` service name is wrapped too', async () => {
+  const plugin = await loadPlugin()
+  const registry = {
+    headers: new Map(),
+    host: { sessionPath: () => 'D:\\Share\\proj' },
+  }
+  const { ctx } = makeCtx(undefined, undefined, registry)
+  plugin.apply(ctx, { mounts: MOUNTS })
+  assert.equal(registry.host.sessionPath('s1'), '/run/media/share/proj')
+})
+
+test('pre-0.1.7 settings namespace drives live configuration', async (t) => {
+  const tempHome = tempSidecarDir()
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = tempHome
+  try {
+    const plugin = await loadPlugin()
+    const live = {
+      enabled: true,
+      fsType: 'auto',
+      mounts: MOUNTS,
+      dataRootWindows: '',
+      dataRootLinux: '',
+    }
+    let registeredName
+    const legacyScope = {
+      get: () => live,
+      watch() { return () => {}; },
+    }
+    const settings = {
+      register(namespace, schema, options) {
+        registeredName = namespace
+        assert.ok(schema && schema['~standard'])
+        assert.equal(options.base.mounts.length, 1)
+        return legacyScope
+      },
+    }
+    const { service } = makeService()
+    const { ctx } = makeCtx(service, undefined, undefined, settings)
+    plugin.apply(ctx, { mounts: MOUNTS })
+    if (registeredName === undefined) {
+      t.skip('schemastery unavailable; legacy settings registration skipped')
+      return
+    }
+    assert.equal(registeredName, 'dsh-shared-sessions')
+    assert.equal(service.get({ id: 's1' }), '/run/media/share/proj')
+
+    live.mounts = []
+    assert.equal(service.get({ id: 's1' }), 'D:\\Share\\proj')
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    rmSync(tempHome, { recursive: true, force: true })
+  }
 })
 
 /* ── data-root sidecar ─────────────────────────────────────────────────── */
