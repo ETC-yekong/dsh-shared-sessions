@@ -1,5 +1,7 @@
 # dsh-shared-sessions
 
+> 当前版本 / Current version：**0.2.1**（支持 DSH 0.3.0 的 `latest` 与 `next` 发布，并保留原有 0.2.x 兼容声明；见[运行要求](#requirements--运行要求)）。
+
 Dual-boot shared-data sessions for DeepSeek Harness (DSH): keep one set of sessions
 on a volume shared between Windows and Linux, and continue exactly the same sessions
 after switching the booted OS.
@@ -33,8 +35,9 @@ Linux 的 `~/.dsh`。双系统共用同一工作区时，Windows 里开的会话
    台机器上会以
    `cannot attach session ... its cwd resolves to '/home/yekong/E:\...'` 失败。
    该层在 registry 的每个读取边界（成员剪枝、表读取、头部索引、attach 校验头部
-   读取）呈现**本系统拼写**的视图，存进去的路径写法原样保留——会话在哪个系统创建
-   都能在两边正常归属。
+   读取）呈现**本系统拼写**的视图，并在 `indexHeaders` 解析 cwd 之前翻译
+   `header.cwd`、在插件挂载后重建启动时已缓存的头部索引；存进去的路径写法原样
+   保留——会话在哪个系统创建都能在两边正常归属。
 
 会话身份始终不变：不修改 `header.cwd`、不移动日志物理布局，切换系统靠会话全局
 唯一 id 继续。
@@ -52,23 +55,29 @@ Linux 的 `~/.dsh`。双系统共用同一工作区时，Windows 里开的会话
 3. 在安装 spec 输入框中粘贴（把 `<your-account>` 换成你的 GitHub 用户名）：
 
 ```
-dsh-shared-sessions: "github:<your-account>/dsh-shared-sessions"
+github:<your-account>/dsh-shared-sessions
 ```
 
 4. 等待 pnpm 拉取并安装；安装完成后若插件行显示未启用（disabled），
    对该插件行做一次 **enabled 切换**（先关再开），触发重组（recompose）加载。
 
 > 若仓库不在默认分支（如 `main`），可在 spec 末尾加 `#<branch>`：
-> `dsh-shared-sessions: "github:<your-account>/dsh-shared-sessions#main"`。
+> `github:<your-account>/dsh-shared-sessions#main`。建议固定到具体提交
+> （`#<commit>`）以避免仓库后续变化影响已安装版本。
+>
+> **更新已安装版本**：DSH 0.3.0 在 HMR 下会拒绝再次安装同一个已安装的 spec
+>（返回 `already-installed`）。请先在 Plugins 页移除旧版本，再按上述步骤安装新
+> 版本；安装后如未立即加载，对插件行做一次 enabled 切换并刷新浏览器页面。
 
 ### From a local folder (development) / 本地目录安装（开发用）
 
 在 Plugins 页的 **Add plugin** 中粘贴插件**绝对路径**（如
 `/run/media/yekong/Share/Projects/Plugin-Create/dsh-shared-sessions` 或
 `D:\Share\Projects\dsh-shared-sessions`），DSH 会把该目录作为 bundle 安装进当前
-profile。本地安装便于热迭代；改动 `client.js` / `package.json` 后仍需对插件行做
-一次 enabled 切换并刷新浏览器，改动 `index.js` / `lib` / `cordis.patch.yml` 后需
-重启 DSH 宿主。
+profile。本地安装便于热迭代；在 DSH 0.3.0 中改动插件文件后，对插件行做一次
+enabled 切换（先关再开）触发重组；`client.js` 的改动也会通过客户端 HMR 到达已
+打开页面，必要时刷新浏览器即可。**数据根目录**的改动仍需重启 DSH，才能在数据后端
+下次构造时生效（见下文“生效时机”）。
 
 > 依赖说明：插件声明 `@deepseek-ai/schemastery` 作为运行时依赖。pnpm 安装时它会
 > 进入插件自身的 `node_modules`；若因故解析不到（如本地符号链接开发），插件自动
@@ -198,32 +207,41 @@ profile。本地安装便于热迭代；改动 `client.js` / `package.json` 后�
 
 ---
 
+<a id="requirements--运行要求"></a>
 ## Requirements / 运行要求
 
 ### Supported DSH versions / 支持的 DSH 版本
 
-**范围**：`>= 0.2.0-rc.1` 且 `< 0.3.0`（即 0.2.x 全版本线，见 `engines.dsh`）。
-当前已发布且受支持的版本（截至 2026-12 检查 npm registry）：
+**范围**：`engines.dsh` 保留原 0.2.x 分段范围，并加上 `^0.3.0-rc.3`：
 
 ```
-0.2.0-rc.1  0.2.0-rc.2
-0.2.1-alpha.1  0.2.1-alpha.2  0.2.1-alpha.3  0.2.1-alpha.4  0.2.1-alpha.5
-0.2.1-rc.1  0.2.1-rc.2  0.2.1-rc.3  0.2.1-rc.4  0.2.1-rc.5
-0.2.2-alpha.2  0.2.2-alpha.3
-0.2.2-rc.1  0.2.2-rc.2  0.2.2-rc.3  0.2.2-rc.4  0.2.2-rc.5
-0.2.3-alpha.1  0.2.3-alpha.2  0.2.3-alpha.3
+>=0.2.0-0 <0.2.1-0 || >=0.2.1-0 <0.2.2-0 || >=0.2.2-0 <0.2.3-0
+|| >=0.2.3-0 <0.2.4-0 || >=0.2.4-0 <0.3.0-0 || ^0.3.0-rc.3
 ```
 
-后续任何 0.2.x 预发布/稳定版（如 `0.2.4-*`、`0.2.9`）也会被自动覆盖。
+当前已发布且受支持的版本（截至 2026-12-17 检查 npm registry）：
+
+```
+0.3.0-rc.3   （npm latest）
+0.3.0-rc.4   （npm next / 预览版）
+0.2.x 版本线  （保留原有兼容声明，legacy）
+```
+
+后续 0.3.x 正式版（如 `0.3.0`、`0.3.1`、`0.3.9`）以及 `0.3.0` 的后续预发布版
+（如 `0.3.0-rc.5`）会被自动覆盖；未来小版本的预发布（如 `0.3.1-rc.1`）需在
+发布后更新 `engines.dsh`。
 
 **注意事项**：
 
-- DSH 目前尚无正式稳定版（npm `latest` 仍是预发布 `0.2.2-rc.5`），因此不存在「稳定版 + 前两个」的映射；本插件按「覆盖最新 0.2.x 全部版本线」处理。
-- **不支持** 0.1.x / 0.0.x 及未来的 0.3.x。
+- DSH 目前仍无正式稳定版：npm `latest` 标签指向 `0.3.0-rc.3`，`next` 指向
+  `0.3.0-rc.4`。本插件按「支持 0.3.x 版本线」处理，同时覆盖这两个标签。
+- 0.2.x 为 legacy 兼容声明；**不支持** 0.1.x、0.0.x 及未来的 0.4.x
+  （`engines.dsh` 会拒绝这些版本）。
 
 ### Node.js
 
-- Node.js `>= 20`。
+- DSH 0.3.0 要求 Node.js `^24.22.3 || >=26.13.1`（24.x 需为 24.22.3 或更高，
+  26.x 需为 26.13.1 或更高）；仍使用 0.2.x 时按其自身要求执行。
 
 ---
 
@@ -234,7 +252,7 @@ index.js             Host 插件：Config schema + workingDirectory 包装 + wor
 client.js            客户端插件：settings.section + plugins.row.config 设置入口
 lib/translate.js     纯函数路径翻译（前缀匹配 / 分隔符转换 / 幂等）
 lib/config.js        自适应 Config（schemastery volatile 表单 / 零依赖回退）
-lib/workspace.js     workspaceRegistry 路径翻译层（读取边界 native 视图，存储拼写保留）
+lib/workspace.js     workspaceRegistry 路径翻译层（indexHeaders 解析前翻译 + 启动后重建索引；读取边界 native 视图，存储拼写保留）
 cordis.patch.yml     bundle patch：数据层重定向 + 插件行注册
 locale/              插件元数据（en/zh）
 icon.svg             图标
@@ -246,6 +264,19 @@ test/                单元测试（node --test）
 `dataRootLinux` 字段由 Host 插件同步到一个每系统一个的 sidecar 文件
 （`<dsh-home>/shared-sessions/data-root.json`），`cordis.patch.yml` 中的 `!!js`
 表达式在数据后端构造时读取它。
+
+---
+
+## Changelog / 更新记录
+
+### 0.2.1
+
+- 适配 DSH 0.3.0：支持 npm `latest`（`0.3.0-rc.3`）和 `next`（`0.3.0-rc.4`），
+  `engines.dsh` 增加 `^0.3.0-rc.3` 并保留原有 0.2.x 版本线声明。
+- 修复工作区路径层：在 `indexHeaders` 解析 cwd 之前翻译 `header.cwd`，并在插件
+  挂载后重建启动时已缓存的头部索引，避免跨系统会话被 `workspaceRegistry` 从成员中
+  过滤；`indexHeader` 保留 DSH 0.3.0 传入的已解析 `cwd` 参数。
+- 更新 README 中的安装/更新步骤、DSH 版本列表与 Node.js 要求。
 
 ---
 

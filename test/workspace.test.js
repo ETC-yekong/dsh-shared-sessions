@@ -11,9 +11,10 @@ import { wrapWorkspaceRegistry } from '../index.js'
  * `realpathNormalize(header.cwd)` and compares against the stored
  * `record.path`, bypassing the `workingDirectory` service. These tests build
  * a synthetic registry that mirrors the exact API shape used by the layer
- * (host.candidateMatches / requireTable / indexHeader / readSessionHeader /
- * rebuildEntities) and assert the native-view / preserve-on-write behavior of
- * each interception point. Nothing here touches the real ~/.dsh home.
+ * (host.candidateMatches / requireTable / indexHeaders / indexHeader /
+ * readSessionHeader / rebuildEntities) and assert the native-view /
+ * preserve-on-write behavior of each interception point. Nothing here touches
+ * the real ~/.dsh home.
  */
 
 const MOUNTS = [{ windows: 'D:\\Share', linux: '/run/media/share' }]
@@ -57,11 +58,22 @@ function makeRegistry() {
     requireTable() {
       return table
     },
-    // Mirror of the real indexHeader: the registry stores the header it is
-    // given and indexes its cwd verbatim (the real one realpath-normalizes it).
-    async indexHeader(header) {
+    // Mirror of the real indexHeaders: resolve each distinct cwd, then hand
+    // the resolved value to indexHeader(header, cwd). The real implementation
+    // realpath/stat-normalizes; this synthetic one keeps the cwd verbatim so a
+    // test can observe what the wrapper handed it.
+    async indexHeaders(headerList) {
+      const indexed = headerList.map(header => [header, header.cwd])
+      for (const [header, cwd] of indexed) this.indexHeader(header, cwd)
+      return undefined
+    },
+    indexHeader(header, cwd) {
       headers.set(header.id, header)
-      sessionPaths.set(header.id, header.cwd)
+      if (cwd === undefined) {
+        sessionPaths.delete(header.id)
+      } else {
+        sessionPaths.set(header.id, cwd)
+      }
       return undefined
     },
     // Mirror of the real readSessionHeader: returns the stored header.
@@ -115,16 +127,47 @@ test('makeRegistry hosts a sessionHeader by default (raw index)', () => {
   assert.equal(registry.host.sessionHeader('s1').cwd, 'D:\\Share\\proj')
 })
 
-test('indexHeader canonicalizes the translated cwd', async () => {
+test('indexHeaders canonicalizes the translated cwd', async () => {
   const registry = makeRegistry()
   wrapWorkspaceRegistry(registry, translatorFor)
 
   // The stored header carries the foreign OS spelling; the layer must hand the
   // registry's own indexer the native one.
-  await registry.indexHeader({ id: 's1', cwd: 'D:\\Share\\proj' })
+  await registry.indexHeaders([{ id: 's1', cwd: 'D:\\Share\\proj' }])
   assert.equal(registry.sessionPaths.get('s1'), '/run/media/share/proj')
   // The header object the registry indexed is the native view.
   assert.equal(registry.headers.get('s1').cwd, '/run/media/share/proj')
+})
+
+test('indexHeader keeps the resolved cwd argument from DSH 0.3.0', () => {
+  const registry = makeRegistry()
+  let seen
+  const originalIndexHeader = registry.indexHeader
+  registry.indexHeader = function (header, cwd) {
+    seen = { header, cwd }
+    return originalIndexHeader.call(this, header, cwd)
+  }
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  registry.indexHeader({ id: 's1', cwd: 'D:\\Share\\proj' }, '/run/media/share/proj')
+  assert.equal(seen.header.cwd, '/run/media/share/proj')
+  assert.equal(seen.cwd, '/run/media/share/proj')
+  assert.equal(registry.sessionPaths.get('s1'), '/run/media/share/proj')
+})
+
+test('installing the layer re-indexes headers already loaded at startup', async () => {
+  const registry = makeRegistry()
+  // State produced by Service.init before the plugin can wrap the registry:
+  // the foreign cwd is in the cached header index, unresolved.
+  registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })
+  assert.equal(registry.host.candidateMatches('s1', '/run/media/share/proj'), false)
+
+  const disposer = wrapWorkspaceRegistry(registry, translatorFor)
+  await disposer.ready
+  assert.equal(registry.headers.get('s1').cwd, '/run/media/share/proj')
+  assert.equal(registry.sessionPaths.get('s1'), '/run/media/share/proj')
+  assert.equal(registry.host.candidateMatches('s1', '/run/media/share/proj'), true)
+  disposer()
 })
 
 test('table reads present native paths, writes preserve the stored spelling', async () => {
