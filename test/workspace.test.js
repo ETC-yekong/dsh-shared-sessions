@@ -20,13 +20,9 @@ import { wrapWorkspaceRegistry } from '../index.js'
 const MOUNTS = [{ windows: 'D:\\Share', linux: '/run/media/share' }]
 const translatorFor = () => createTranslator(MOUNTS, 'linux')
 
-/** Synthetic registry shaped like the real WorkspaceRegistry instance. */
-function makeRegistry() {
-  const records = new Map()
-  const sessionPaths = new Map()
-  const missingSessionPaths = new Set()
-  const headers = new Map()
-  const table = {
+/** In-memory KvTable mirroring DomainTable's read/write surface. */
+function makeKvTable(records) {
+  return {
     get: (key) => records.get(key),
     entries: () => [...records.entries()][Symbol.iterator](),
     keys: () => [...records.keys()][Symbol.iterator](),
@@ -44,8 +40,20 @@ function makeRegistry() {
       return next
     },
   }
+}
+
+/** Synthetic registry shaped like the real WorkspaceRegistry instance. */
+function makeRegistry() {
+  const records = new Map()
+  const environmentRecords = new Map()
+  const sessionPaths = new Map()
+  const missingSessionPaths = new Set()
+  const headers = new Map()
+  const table = makeKvTable(records)
+  const environmentTable = makeKvTable(environmentRecords)
   const registry = {
     records,
+    environmentRecords,
     sessionPaths,
     missingSessionPaths,
     headers,
@@ -57,6 +65,9 @@ function makeRegistry() {
     },
     requireTable() {
       return table
+    },
+    requireEnvironmentTable() {
+      return environmentTable
     },
     // Mirror of the real indexHeaders: resolve each distinct cwd, then hand
     // the resolved value to indexHeader(header, cwd). The real implementation
@@ -208,6 +219,94 @@ test('table reads present native paths, writes preserve the stored spelling', as
   disposer()
   // After restore the raw table is exposed again.
   assert.equal(registry.requireTable(), registry.requireTable())
+})
+
+test('v3 workspace records stay path-less through the proxy', async () => {
+  const registry = makeRegistry()
+  registry.records.set('w1', {
+    title: 'proj',
+    defaultEnvironmentId: 'e1',
+    sessionIds: [],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  })
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  const table = registry.requireTable()
+  assert.equal('path' in table.get('w1'), false)
+  const updated = await table.update('w1', (native) => {
+    assert.equal('path' in native, false)
+    return { ...native, title: 'renamed' }
+  })
+  assert.equal('path' in updated, false)
+  assert.equal('path' in registry.records.get('w1'), false)
+  assert.equal(registry.records.get('w1').title, 'renamed')
+})
+
+test('v3 environment resources read native and preserve stored spellings', async () => {
+  const registry = makeRegistry()
+  registry.environmentRecords.set('e1', {
+    resources: [{ kind: 'dir', path: 'D:\\Share\\proj' }],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  })
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  const table = registry.requireEnvironmentTable()
+  assert.equal(table.get('e1').resources[0].path, '/run/media/share/proj')
+  const updated = await table.update('e1', (native) => {
+    assert.equal(native.resources[0].path, '/run/media/share/proj')
+    return {
+      ...native,
+      resources: [
+        { kind: 'dir', path: '/run/media/share/proj' },
+        { kind: 'dir', path: '/run/media/share/other' },
+      ],
+    }
+  })
+  assert.equal(updated.resources[0].path, '/run/media/share/proj')
+  assert.equal(updated.resources[1].path, '/run/media/share/other')
+  // A directory the caller left unchanged keeps its durable spelling; a new
+  // directory is stored in the caller's (current OS) spelling.
+  assert.equal(registry.environmentRecords.get('e1').resources[0].path, 'D:\\Share\\proj')
+  assert.equal(registry.environmentRecords.get('e1').resources[1].path, '/run/media/share/other')
+})
+
+test('v3 path-taking registry methods translate their input', async () => {
+  const registry = makeRegistry()
+  const seen = {}
+  registry.create = async (path) => { seen.create = path; return null }
+  registry.resolveByPath = async (path) => { seen.resolve = path; return undefined }
+  registry.findByMainDirectory = async (path) => { seen.find = path; return [] }
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  await registry.create('D:\\Share\\proj')
+  await registry.resolveByPath('D:\\Share\\proj')
+  await registry.findByMainDirectory('D:\\Share\\proj')
+  assert.equal(seen.create, '/run/media/share/proj')
+  assert.equal(seen.resolve, '/run/media/share/proj')
+  assert.equal(seen.find, '/run/media/share/proj')
+})
+
+test('v3 environment store inputs are translated', async () => {
+  const registry = makeRegistry()
+  const seen = []
+  registry.environments = {
+    async setResources(id, resources) {
+      seen.push(['setResources', id, resources])
+      return { id, resources, createdAt: '', updatedAt: '' }
+    },
+    async unavailable(resources) {
+      seen.push(['unavailable', resources])
+      return []
+    },
+  }
+  wrapWorkspaceRegistry(registry, translatorFor)
+
+  await registry.environments.setResources('e1', [{ kind: 'dir', path: 'D:\\Share\\proj' }])
+  await registry.environments.unavailable([{ kind: 'dir', path: 'D:\\Share\\other' }])
+  assert.equal(seen[0][2][0].path, '/run/media/share/proj')
+  assert.equal(seen[1][1][0].path, '/run/media/share/other')
 })
 
 test('readSessionHeader returns the native cwd for attach validation', async () => {
