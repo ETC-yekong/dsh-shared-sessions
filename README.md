@@ -1,6 +1,6 @@
 # dsh-shared-sessions
 
-> 当前版本 / Current version：**0.2.2**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到最新 `0.4.0-alpha.1` 的全部已发布版本，含 npm `latest` / `next` / `alpha` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
+> 当前版本 / Current version：**0.2.3**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到最新 `0.4.0-alpha.1` 的全部已发布版本，含 npm `latest` / `next` / `alpha` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
 
 Dual-boot shared-data sessions for DeepSeek Harness (DSH): keep one set of sessions
 on a volume shared between Windows and Linux, and continue exactly the same sessions
@@ -337,9 +337,9 @@ test/                单元测试（node --test）
 
 ## Changelog / 更新记录
 
-### 0.2.2
+### 0.2.3
 
-- 版本号按要求为 **0.2.2**；原 0.2.3 的“全版本兼容”改动并入本版本。
+- 版本号更新为 **0.2.3**。
 - 将 `engines.dsh` 扩展到 DSH 最初版本 `0.0.1-rc.1` 到当前 `0.4.0-alpha.1` 的全部
   **57 个已发布版本**，覆盖 0.0.1 / 0.1.x / 0.2.x / 0.3.x / 0.4.x 全版本线。
 - Host 工作区层同时兼容 0.0.1-rc.1 / -rc.2 的 `ctx.workspace` 与后续的
@@ -358,7 +358,7 @@ test/                单元测试（node --test）
   `workingDirectory` 服务，目录翻译层不会挂载；0.0.1 没有配置表单服务；0.4.0-alpha.1
   升级 workspace/schedule 存储域到 v3 后，更早的 DSH 无法读取升级后的文件。
 
-### 0.2.1
+### 0.2.2
 
 - 适配 DSH 0.3.0：支持 npm `latest`（`0.3.0-rc.3`）和 `next`（`0.3.0-rc.4`），
   `engines.dsh` 增加 `^0.3.0-rc.3` 并保留原有 0.2.x 版本线声明。
