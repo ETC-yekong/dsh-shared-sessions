@@ -147,6 +147,29 @@ test('makeRegistry hosts a sessionHeader by default (raw index)', () => {
   assert.equal(registry.host.sessionHeader('s1').cwd, 'D:\\Share\\proj')
 })
 
+test('wraps the DSH 0.4.1-alpha.1 registry shape (no candidateMatches/sessionPath/indexHeader)', async () => {
+  const registry = makeRegistry()
+  // DSH 0.4.x: the registry host exposes table/sessionIndexed/readSessionHeader/
+  // sessionHeader only, and indexHeaders stores headers directly without an
+  // indexHeader helper. The wrappers must install and translate without them.
+  delete registry.host.candidateMatches
+  delete registry.host.sessionPath
+  delete registry.indexHeader
+  registry.indexHeaders = function (headerList) {
+    for (const header of headerList) this.headers.set(header.id, header)
+    return undefined
+  }
+  registry.headers.set('s1', { id: 's1', cwd: 'D:\\Share\\proj' })
+
+  const disposer = wrapWorkspaceRegistry(registry, translatorFor)
+  await disposer.ready
+
+  assert.equal(registry.headers.get('s1').cwd, '/run/media/share/proj')
+  assert.equal(registry.host.sessionHeader('s1').cwd, '/run/media/share/proj')
+  assert.equal((await registry.readSessionHeader('s1')).cwd, '/run/media/share/proj')
+  disposer()
+})
+
 test('indexHeaders canonicalizes the translated cwd', async () => {
   const registry = makeRegistry()
   wrapWorkspaceRegistry(registry, translatorFor)

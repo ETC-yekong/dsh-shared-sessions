@@ -1,6 +1,6 @@
 # dsh-shared-sessions
 
-> 当前版本 / Current version：**0.2.3**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到最新 `0.4.0-alpha.1` 的全部已发布版本，含 npm `latest` / `next` / `alpha` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
+> 当前版本 / Current version：**0.2.4**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到最新 `0.4.1-alpha.1` 的全部 62 个已发布版本，含 npm `latest` / `next` / `alpha` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
 
 Dual-boot shared-data sessions for DeepSeek Harness (DSH): keep one set of sessions
 on a volume shared between Windows and Linux, and continue exactly the same sessions
@@ -240,8 +240,8 @@ Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；
 
 ### Supported DSH versions / 支持的 DSH 版本
 
-**范围**：`engines.dsh` 覆盖从最初版本 `0.0.1-rc.1` 到当前 `0.4.0-alpha.1` 的
-全部已发布版本，并覆盖后续 0.3.x / 0.4.x 正式版：
+**范围**：`engines.dsh` 覆盖从最初版本 `0.0.1-rc.1` 到当前 `0.4.1-alpha.1` 的全部
+已发布版本，并覆盖后续 0.4.x 版本线：
 
 ```
 >=0.0.1-0 <0.0.2-0 || >=0.1.0-0 <0.1.1-0 || >=0.1.1-0 <0.1.2-0
@@ -251,7 +251,7 @@ Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；
 || >=0.2.4-0 <0.3.0-0 || >=0.3.0-0 <0.4.0-0 || >=0.4.0-0 <0.5.0-0
 ```
 
-当前已发布且受支持的版本（截至 2026-12-26 检查 npm registry，共 57 个）：
+当前已发布且受支持的版本（截至 2026-12-31 检查 npm registry，共 62 个）：
 
 ```
 0.0.1  rc.1 rc.2 rc.5
@@ -267,17 +267,18 @@ Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；
 0.2.2  alpha.2 alpha.3 rc.1 rc.2 rc.3 rc.4 rc.5
 0.2.3  alpha.1 alpha.2 alpha.3 alpha.4
 0.3.0  alpha.1 rc.1 rc.2 rc.3 rc.4 rc.5
-0.4.0  alpha.1
+0.4.0  alpha.1 alpha.2 alpha.3 rc.1 rc.2
+0.4.1  alpha.1
 ```
 
-后续 0.3.x / 0.4.x 正式版（如 `0.3.0`、`0.4.0`、`0.4.1`）以及 `0.3.0` / `0.4.0`
-的后续预发布版会被自动覆盖；未来小版本的预发布（如 `0.4.1-rc.1`）需在发布后更新
-`engines.dsh`。
+最后一段 `>=0.4.0-0 <0.5.0-0` 在 DSH 的版本判定（启用 `includePrerelease`）下覆盖
+整个 0.4.x 版本线，包括 `0.4.1-alpha.1` 及后续 0.4.x 预发布版；只有 0.5.x 起
+需要扩展 `engines.dsh`。
 
 **注意事项**：
 
-- DSH 目前仍无正式稳定版：npm `latest` 指向 `0.3.0-rc.4`，`next` 指向
-  `0.3.0-rc.5`，`alpha` 指向 `0.4.0-alpha.1`。
+- DSH 目前仍无正式稳定版：npm `latest` 与 `next` 指向 `0.4.0-rc.2`，`alpha` 指向
+  `0.4.1-alpha.1`（截至 2026-12-31）。
 - 官方 Windows 桌面客户端的 `stable` / `nightly` 更新源为 `0.3.0-rc.5`，
   `develop` 更新源为 `0.4.0-alpha.1`（内置 dsh 运行时同版本号），均由
   `engines.dsh` 覆盖。
@@ -288,8 +289,8 @@ Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；
 - 工作区层同时支持最早 `0.0.1-rc.1` / `0.0.1-rc.2` 的 `ctx.workspace` 服务名和
   `0.0.1-rc.5` 起的 `ctx.workspaceRegistry`；会话成员接口同时兼容旧
   `host.sessionPath`、`host.candidateMatches` / `host.sessionHeader`，以及
-  `0.4.0-alpha.1` 的工作区环境表（`environments`）路径翻译。`0.4.0-alpha.1`
-  的 workspace 记录不再包含 `path` 字段，本插件不会向记录回写该字段。
+  `0.4.0-alpha.1` 起（含 `0.4.1-alpha.1`）的工作区环境表（`environments`）路径翻译。
+  `0.4.0-alpha.1` 起的 workspace 记录不再包含 `path` 字段，本插件不会向记录回写该字段。
 - 客户端配置表单：DSH 0.1.0–0.1.6 使用旧 `ctx.settingsScope`，0.1.7 起使用
   `ctx.configForms`，插件均能适配；DSH 0.0.1 尚无这两种配置服务，设置页只显示配置
   不可用，请在 profile 的 `cordis.patch.yml` 中填写本插件配置。
@@ -297,18 +298,19 @@ Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；
   `0.2.1-alpha.1` 的 DSH 上，**目录翻译层不会挂载**（数据层与工作区层仍生效）；
   这些旧版本若要完整翻译工具/沙箱使用的会话 cwd，需要 DSH 自身提供
   `workingDirectory` 服务，属旧版 DSH 的架构限制。
-- `0.4.0-alpha.1` 将 workspace 与 schedule 存储域升级到 v3，并在 workspace 会话
-  的首个 turn 写入 `environment/change`。更早的 DSH 会拒绝读取升级后的
-  `workspace.json` / `schedule.json`，也不能打开在 0.4.0-alpha.1 中运行过 turn 的
-  workspace 会话；**双系统两侧应使用同一 DSH 版本**，升级前请备份
+- `0.4.0-alpha.1` 起（`0.4.1-alpha.1` 仍为 v3）将 workspace 与 schedule 存储域升级到
+  v3，并在 workspace 会话的首个 turn 写入 `environment/change`。更早的 DSH 会拒绝
+  读取升级后的 `workspace.json` / `schedule.json`，也不能打开在 0.4.0-alpha.1 及更高
+  版本中运行过 turn 的 workspace 会话；**双系统两侧应使用同一 DSH 版本**，升级前请备份
   `$DSH_HOME/storages/workspace.json` 与 `schedule.json`。
 - `storage-json` 等数据后端行只存在于 Web/Desktop 组合中；在未挂载该行的旧
   profile 中，对应 patch 会被跳过，其余数据层重定向仍然生效。
 
 ### Node.js
 
-- DSH 0.3.0 / 0.4.0 要求 Node.js `^24.22.3 || >=26.13.1`（24.x 需为 24.22.3 或更高，
-  26.x 需为 26.13.1 或更高）；更早的 DSH 版本按其自身要求执行。
+- DSH 0.3.0 与 0.4.x（含 `0.4.1-alpha.1`）要求 Node.js `^24.22.3 || >=26.13.1`
+  （24.x 需为 24.22.3 或更高，26.x 需为 26.13.1 或更高）；更早的 DSH 版本按其自身
+  要求执行。
 
 ---
 
@@ -319,7 +321,7 @@ index.js             Host 插件：Config schema + workingDirectory 包装 + wor
 client.js            客户端插件：settings.section + plugins.row.config 设置入口
 lib/translate.js     纯函数路径翻译（前缀匹配 / 分隔符转换 / 幂等）
 lib/config.js        自适应 Config（schemastery volatile 表单 / 零依赖回退）
-lib/workspace.js     工作区 registry 路径翻译层（兼容 workspace / workspaceRegistry 与 0.4.0 的 environments 表；indexHeaders 解析前翻译 + 启动后重建索引；读取边界 native 视图，存储拼写保留）
+lib/workspace.js     工作区 registry 路径翻译层（兼容 workspace / workspaceRegistry 与 0.4.0+ 的 environments 表；indexHeaders 解析前翻译 + 启动后重建索引；读取边界 native 视图，存储拼写保留）
 cordis.patch.yml     bundle patch：数据层重定向 + 插件行注册
 locale/              插件元数据（en/zh）
 icon.svg             图标
@@ -336,6 +338,20 @@ test/                单元测试（node --test）
 ---
 
 ## Changelog / 更新记录
+
+### 0.2.4
+
+- 版本号更新为 **0.2.4**。
+- 适配 DSH `0.4.1-alpha.1`：核对 `0.4.0-alpha.2` 至 `0.4.1-alpha.1` 的升级指南，
+  本插件使用的 `workingDirectory`、`workspaceRegistry`（含 v3 `environments` 表）、
+  `settings` / 客户端 `configForms` 与数据后端配置键均无破坏性变化，
+  `dsh.bundle` / `dsh.client` 清单格式也保持不变；在 0.4.1-alpha.1 上插件可正常加载
+  （设置页与配置表单可用），无需修改实现。
+- 更新 README 支持版本清单：截至 2026-12-31 的 **62 个已发布版本**，新增
+  `0.4.0-alpha.2` / `0.4.0-alpha.3` / `0.4.0-rc.1` / `0.4.0-rc.2` / `0.4.1-alpha.1`；
+  npm `latest` / `next` 为 `0.4.0-rc.2`，`alpha` 为 `0.4.1-alpha.1`。
+- 修正 `engines.dsh` 预发布版覆盖说明：DSH 的版本判定启用 `includePrerelease`，
+  `>=0.4.0-0 <0.5.0-0` 已覆盖整个 0.4.x 版本线（含后续预发布版）。
 
 ### 0.2.3
 
