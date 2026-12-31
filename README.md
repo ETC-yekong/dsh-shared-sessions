@@ -1,6 +1,6 @@
 # dsh-shared-sessions
 
-> 当前版本 / Current version：**0.2.4**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到最新 `0.4.1-alpha.1` 的全部 62 个已发布版本，含 npm `latest` / `next` / `alpha` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
+> 当前版本 / Current version：**0.3.0**（支持 DSH 从最早发布的 `0.0.1-rc.1` 到最新 `0.4.1-alpha.1` 的全部 62 个已发布版本，含 npm `latest` / `next` / `alpha` 与官方 Windows 桌面客户端；见[运行要求](#requirements--运行要求)）。
 
 Dual-boot shared-data sessions for DeepSeek Harness (DSH): keep one set of sessions
 on a volume shared between Windows and Linux, and continue exactly the same sessions
@@ -68,6 +68,8 @@ github:<your-account>/dsh-shared-sessions
 > **更新已安装版本**：DSH 0.3.0 在 HMR 下会拒绝再次安装同一个已安装的 spec
 >（返回 `already-installed`）。请先在 Plugins 页移除旧版本，再按上述步骤安装新
 > 版本；安装后如未立即加载，对插件行做一次 enabled 切换并刷新浏览器页面。
+> 0.3.0 起也可在本插件位于 **Plugins** 页的详情中点击 **Check for updates /
+> 检查更新**，发现新版本后直接点击 **Update to vX / 更新到 vX** 完成更新。
 >
 > **旧版 DSH（0.1.7 之前）**：插件管理页尚未提供 Add plugin 时，请在终端使用
 > `dsh plugin --profile <profile> add github:<your-account>/dsh-shared-sessions`
@@ -110,6 +112,26 @@ enabled 切换（先关再开）触发重组；`client.js` 的改动也会通过
 > 进入插件自身的 `node_modules`；若因故解析不到（如本地符号链接开发），插件自动
 > 回退到零依赖的手写校验，字段与默认值语义完全一致，只是设置页表单退化为普通配置
 > 校验。
+
+## Checking for updates / 检查更新
+
+0.3.0 起，本插件在 DSH **Plugins** 页的插件详情中提供更新提示与更新按钮：
+
+- 打开本插件的详情页会通过 `plugins.detail.badge` 显示更新徽标，在头部显示
+  `plugins.detail.actions` 更新按钮，并在正文中显示 `plugins.detail.section`
+  更新区块；也可点击 **Check for updates / 检查更新** 手动重新检查。
+- 版本检查会读取本插件安装来源对应的 GitHub 仓库（从 bundle 的 `source` 解析：
+  `github:<owner>/<repo>` 或 GitHub URL），请求该仓库默认分支最新提交的
+  `package.json` 版本。网络请求只读取公开的版本信息，不发送本机数据；安装来源不是
+  GitHub 时，更新区块会显示无法自动更新。
+- 发现新版本后，点击 **Update to vX / 更新到 vX** 会调用 DSH 插件管理器（Plugin
+  Manager）的 Remote API 安装：已固定到 commit 的 Git 安装使用 `updateBundle`
+  （`options.spec` 指向新提交）；未固定 commit 的 GitHub 安装使用
+  `installBundle`，以最新提交的固定 spec（`github:<owner>/<repo>#<full commit>`）
+  覆盖安装。更新由 DSH 插件管理器执行，失败时按其既有规则保留或恢复安装状态。
+- 更新可能需要刷新页面或重启 DSH 才能加载新版本。该功能依赖可用的
+  `remote:pluginManager` 客户端命名空间；没有插件管理器的旧版 DSH 或 profile 不会
+  显示更新区块，原有设置页不受影响。
 
 ---
 
@@ -318,7 +340,7 @@ Plugins 页；0.1.0–0.1.6 通过旧 settingsScope 只提供 Settings 侧栏；
 
 ```
 index.js             Host 插件：Config schema + workingDirectory 包装 + workspace registry 包装 + sidecar 同步
-client.js            客户端插件：settings.section + plugins.row.config 设置入口
+client.js            客户端插件：settings.section + plugins.row.config 设置入口；插件详情页更新提示与更新按钮（plugins.detail.badge/actions/section，经 pluginManager Remote）
 lib/translate.js     纯函数路径翻译（前缀匹配 / 分隔符转换 / 幂等）
 lib/config.js        自适应 Config（schemastery volatile 表单 / 零依赖回退）
 lib/workspace.js     工作区 registry 路径翻译层（兼容 workspace / workspaceRegistry 与 0.4.0+ 的 environments 表；indexHeaders 解析前翻译 + 启动后重建索引；读取边界 native 视图，存储拼写保留）
@@ -338,6 +360,20 @@ test/                单元测试（node --test）
 ---
 
 ## Changelog / 更新记录
+
+### 0.3.0
+
+- 版本号更新为 **0.3.0**。
+- 新增检查更新功能：在 DSH **Plugins** 页的插件详情中注册 `plugins.detail.badge`、
+  `plugins.detail.actions` 与 `plugins.detail.section`，打开详情页时读取安装来源仓库
+  的最新 `package.json` 版本；发现新版本时显示更新徽标、头部更新按钮、版本说明与
+  **Update to vX / 更新到 vX** 按钮。
+- 更新通过 DSH 插件管理器完成：未固定 commit 的 GitHub 安装使用固定到最新 commit
+  的 spec（`github:<owner>/<repo>#<full sha>`）调用 `installBundle`；已固定 commit
+  的 Git 安装走 `updateBundle`。更新入口使用 `remote:pluginManager`，在旧版 DSH 或
+  未提供该 Remote 命名空间时自动隐藏，不影响原有设置页与插件功能。
+- 手动 **Check for updates / 检查更新** 与 5 分钟内自动检查缓存可避免重复请求；
+  只从 GitHub 读取公开版本信息，不发送本机数据。
 
 ### 0.2.4
 

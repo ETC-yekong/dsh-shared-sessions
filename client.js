@@ -4,13 +4,18 @@
  * The Host half of this bundle (index.js) exports a native schemastery
  * `Config`, but the Web page never renders an entry for a Host plugin by
  * itself: every settings entry is a slot the plugin's own browser code
- * registers. This module registers two:
+ * registers. The settings entries are:
  *
  *  - `settings.section` — the nav row in the Settings dialog; the
  *    owned page IS this plugin's configuration form.
  *  - `plugins.row.config` — the configuration form on the plugin's row in
  *    the Plugins page, keyed `<package name>#<row id>` (the row id is the
  *    entry `cordis.patch.yml` inserts).
+ *
+ * It also contributes the plugin-detail update notice (`plugins.detail.badge`,
+ * `plugins.detail.actions`, `plugins.detail.section`) when the Host serves
+ * `remote:pluginManager`: it checks the plugin's GitHub source for a newer
+ * package version and can install it through DSH's plugin manager.
  *
  * Values ride the Host settings document through the `configForms` service
  * (`configForms.get('dsh-shared-sessions')`): reads mirror `settings.describe`,
@@ -59,6 +64,29 @@ window.__ModuleLoader__.load({
       saving: 'Saving…',
       saveFailed: 'The host did not accept the change.',
       saved: 'Saved',
+      updateTitle: 'Plugin updates',
+      updateChecking: 'Checking for updates…',
+      updateCheckAgain: 'Check for updates',
+      updateUpToDate: 'Up to date (v{version}).',
+      updateAvailableText: 'Update available: v{latest} (installed: v{current}).',
+      updateBadgeAvailable: 'Update available: v{version}',
+      updateBadgeUpdating: 'Updating…',
+      updateBadgeUpdated: 'Updated to v{version}',
+      updateNow: 'Update to v{version}',
+      updateUpdating: 'Updating to v{version}…',
+      updateDone: 'Updated to v{version}. If the new version is not showing yet, refresh the page.',
+      updateRestartRequired: 'Updated to v{version}. Restart DSH to load it.',
+      updateFailed: 'Update failed: {message}',
+      updateCheckFailed: 'Could not check for updates: {message}',
+      updateRetry: 'Retry update',
+      updateUnsupported: 'This installation cannot check or apply updates automatically. Install the plugin from its GitHub repository to enable updates.',
+      updateViaManager: 'The update is installed through DSH plugin manager.',
+      updateNoFetch: 'Network access is not available.',
+      updateNoManager: 'DSH plugin manager is not available.',
+      updateBundleNotFound: 'The dsh-shared-sessions bundle was not found in this profile.',
+      updateNotFound: 'Could not read the latest package.json from GitHub.',
+      updateRateLimited: 'GitHub API rate limit reached; try again later.',
+      updateNoCommit: 'GitHub returned no committish.',
     };
 
     const zh = {
@@ -90,6 +118,29 @@ window.__ModuleLoader__.load({
       saving: '保存中…',
       saveFailed: '主机没有接受该修改。',
       saved: '已保存',
+      updateTitle: '插件更新',
+      updateChecking: '正在检查更新…',
+      updateCheckAgain: '检查更新',
+      updateUpToDate: '已是最新版本（v{version}）。',
+      updateAvailableText: '发现新版本 v{latest}（当前 v{current}）。',
+      updateBadgeAvailable: '有新版本：v{version}',
+      updateBadgeUpdating: '正在更新…',
+      updateBadgeUpdated: '已更新到 v{version}',
+      updateNow: '更新到 v{version}',
+      updateUpdating: '正在更新到 v{version}…',
+      updateDone: '已更新到 v{version}。如页面尚未显示新版本，请刷新页面。',
+      updateRestartRequired: '已更新到 v{version}，请重启 DSH 以加载。',
+      updateFailed: '更新失败：{message}',
+      updateCheckFailed: '检查更新失败：{message}',
+      updateRetry: '重试更新',
+      updateUnsupported: '当前安装方式无法自动检查或更新。请从 GitHub 仓库重新安装本插件以启用更新。',
+      updateViaManager: '更新由 DSH 插件管理器安装。',
+      updateNoFetch: '当前环境无法发起网络请求。',
+      updateNoManager: 'DSH 插件管理器不可用。',
+      updateBundleNotFound: '当前配置中没有找到 dsh-shared-sessions 插件。',
+      updateNotFound: '无法从 GitHub 读取最新的 package.json。',
+      updateRateLimited: 'GitHub API 请求次数受限，请稍后再试。',
+      updateNoCommit: 'GitHub 没有返回提交信息。',
     };
 
     function fallbackTranslate(key, params) {
@@ -500,6 +551,522 @@ window.__ModuleLoader__.load({
         } else {
           registerRow();
         }
+
+        // ── self-update notice ────────────────────────────────────────
+        // The plugin is installed from GitHub in the common case, so the
+        // DSH plugin manager's registry update check does not cover it. The
+        // client half checks the repository's latest package.json, then
+        // registers a badge + section on this plugin's detail page in the
+        // Plugins page. Updating itself goes through the DSH plugin manager
+        // Remote API, so the same OpenAPI/plan/rollback paths apply.
+        const updateStyles = {
+          section: {
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            marginTop: '8px',
+            paddingTop: '16px',
+            borderTop: '0.5px solid var(--dsw-alias-border-l3)',
+            color: 'var(--dsw-alias-label-primary)',
+          },
+          title: { margin: 0, fontSize: '14px', fontWeight: 500 },
+          text: { margin: 0, fontSize: '13px', lineHeight: 1.5 },
+          note: {
+            margin: 0,
+            fontSize: '12px',
+            lineHeight: 1.5,
+            color: 'var(--dsw-alias-label-tertiary)',
+          },
+          error: {
+            margin: 0,
+            fontSize: '12px',
+            lineHeight: 1.5,
+            color: 'var(--dsw-alias-state-error-primary)',
+          },
+          row: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' },
+          button: {
+            cursor: 'pointer',
+            height: '28px',
+            padding: '0 10px',
+            borderRadius: 'var(--dsw-radius-md, 6px)',
+            border: '0.5px solid var(--dsw-alias-border-l2)',
+            background: 'transparent',
+            color: 'inherit',
+            fontSize: '12px',
+          },
+          primary: {
+            cursor: 'pointer',
+            height: '28px',
+            padding: '0 10px',
+            borderRadius: 'var(--dsw-radius-md, 6px)',
+            border: 'none',
+            background: 'var(--dsw-alias-brand-primary)',
+            color: 'var(--dsw-alias-label-primary-foreground, #fff)',
+            fontSize: '12px',
+          },
+          badge: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            height: '18px',
+            padding: '0 7px',
+            borderRadius: '999px',
+            border: '0.5px solid var(--dsw-alias-state-warn-primary)',
+            background: 'var(--dsw-alias-state-warn-tertiary)',
+            color: 'var(--dsw-alias-state-warn-label)',
+            fontSize: '10px',
+            lineHeight: 1,
+            whiteSpace: 'nowrap',
+          },
+        };
+
+        const updateState = {
+          managerReady: false,
+          phase: 'idle',
+          currentVersion: '',
+          latestVersion: '',
+          latestSha: '',
+          pinnedSpec: '',
+          repo: null,
+          updateKind: '',
+          updateAvailable: false,
+          canUpdate: false,
+          checkedAt: 0,
+          message: '',
+        };
+        const updateListeners = new Set();
+        let updateManager = null;
+        let updateCheckTask = null;
+        let updateBusy = false;
+
+        const notifyUpdate = () => {
+          for (const listener of [...updateListeners]) {
+            try {
+              listener();
+            } catch {
+              // a listener must not break the update store
+            }
+          }
+        };
+        const patchUpdate = (patch) => {
+          Object.assign(updateState, patch);
+          notifyUpdate();
+        };
+        const useUpdateState = () => {
+          const [, refresh] = React.useReducer((value) => value + 1, 0);
+          React.useEffect(() => {
+            updateListeners.add(refresh);
+            refresh();
+            return () => {
+              updateListeners.delete(refresh);
+            };
+          }, []);
+          return updateState;
+        };
+
+        const versionParts = (value) => {
+          const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(value ?? '').trim());
+          if (!match) return null;
+          return {
+            numbers: [Number(match[1]), Number(match[2]), Number(match[3])],
+            prerelease: match[4] ? match[4].split('.') : [],
+          };
+        };
+        const compareVersions = (left, right) => {
+          const a = versionParts(left);
+          const b = versionParts(right);
+          if (!a || !b) return String(left ?? '') === String(right ?? '') ? 0 : 1;
+          for (let index = 0; index < 3; index += 1) {
+            if (a.numbers[index] !== b.numbers[index]) return a.numbers[index] > b.numbers[index] ? 1 : -1;
+          }
+          if (a.prerelease.length === 0) return b.prerelease.length === 0 ? 0 : 1;
+          if (b.prerelease.length === 0) return -1;
+          const length = Math.max(a.prerelease.length, b.prerelease.length);
+          for (let index = 0; index < length; index += 1) {
+            const x = a.prerelease[index];
+            const y = b.prerelease[index];
+            if (x === undefined) return -1;
+            if (y === undefined) return 1;
+            if (x === y) continue;
+            const xNumber = /^\d+$/.test(x);
+            const yNumber = /^\d+$/.test(y);
+            if (xNumber && yNumber) return Number(x) > Number(y) ? 1 : -1;
+            if (xNumber !== yNumber) return xNumber ? -1 : 1;
+            return x > y ? 1 : -1;
+          }
+          return 0;
+        };
+
+        const repoFromSource = (source) => {
+          if (typeof source !== 'string') return null;
+          const value = source.trim();
+          const shorthand = /^github:([^/#\s]+)\/([^/#\s]+)/i.exec(value);
+          const web = /github\.com[:/]([^/#\s]+)\/([^/#?\s]+)(?:\.git)?/i.exec(value);
+          const match = shorthand || web;
+          if (!match) return null;
+          const owner = match[1];
+          const repo = match[2].replace(/\.git$/i, '');
+          return owner && repo ? { owner, repo } : null;
+        };
+
+        const fetchJson = async (url, timeoutMs = 15000) => {
+          if (typeof fetch !== 'function') throw new Error(t('updateNoFetch'));
+          if (typeof AbortController === 'function') {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+              return await fetch(url, { cache: 'no-store', signal: controller.signal });
+            } finally {
+              clearTimeout(timer);
+            }
+          }
+          return fetch(url, { cache: 'no-store' });
+        };
+
+        const fetchPackageAt = async (repo, ref) => {
+          const url = `https://raw.githubusercontent.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/${encodeURIComponent(ref)}/package.json?t=${Date.now()}`;
+          const response = await fetchJson(url);
+          if (!response.ok) return null;
+          const manifest = await response.json();
+          return typeof manifest?.version === 'string' && manifest.version.trim()
+            ? { version: manifest.version.trim(), ref }
+            : null;
+        };
+
+        const fetchLatestPackage = async (repo) => {
+          for (const branch of ['main', 'master']) {
+            const found = await fetchPackageAt(repo, branch);
+            if (found) return found;
+          }
+          throw new Error(t('updateNotFound'));
+        };
+
+        const fetchLatestCommit = async (repo) => {
+          const url = `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits?per_page=1`;
+          const response = await fetchJson(url);
+          if (!response.ok) {
+            if (response.status === 403 || response.status === 429) throw new Error(t('updateRateLimited'));
+            throw new Error(`GitHub API HTTP ${response.status}`);
+          }
+          const commits = await response.json();
+          const sha = Array.isArray(commits) ? commits[0]?.sha : undefined;
+          if (typeof sha !== 'string' || !/^[0-9a-f]{40}$/i.test(sha)) throw new Error(t('updateNoCommit'));
+          return sha.toLowerCase();
+        };
+
+        const remoteCall = async (method, ...args) => {
+          if (!updateManager) throw new Error(t('updateNoManager'));
+          const fn = updateManager[method];
+          if (typeof fn !== 'function') throw new Error(t('updateNoManager'));
+          const result = await fn.apply(updateManager, args);
+          if (result && result.ok === false) {
+            const error = result.error || {};
+            throw new Error(error.message || error.code || `${method} failed`);
+          }
+          return result && result.ok === true ? result.value : result;
+        };
+
+        const fetchOurBundle = async () => {
+          const value = await remoteCall('listBundles', { names: [NAMESPACE] });
+          const list = Array.isArray(value) ? value : [];
+          const bundle = list.find((item) => item && item.name === NAMESPACE);
+          if (!bundle) throw new Error(t('updateBundleNotFound'));
+          return bundle;
+        };
+
+        const updateFailure = (value) => {
+          if (!value || typeof value !== 'object') return '';
+          const inner = value.result && typeof value.result === 'object' ? value.result : value;
+          const application = inner.application ?? value.application;
+          if (application === 'failed' || application === 'cancelled') {
+            const error = inner.error || value.error;
+            return error?.diagnostic || error?.code || application;
+          }
+          if (value.step === 'check' && inner.error) return inner.error.diagnostic || inner.error.code || 'check failed';
+          return '';
+        };
+
+        const runUpdateCheck = (force = false) => {
+          if (!updateManager) return Promise.resolve();
+          if (updateCheckTask) return updateCheckTask;
+          if (!force && updateState.checkedAt
+            && Date.now() - updateState.checkedAt < 5 * 60 * 1000
+            && (updateState.phase === 'ready' || updateState.phase === 'unsupported')) {
+            return Promise.resolve();
+          }
+          patchUpdate({ phase: 'checking', message: '' });
+          const task = (async () => {
+            try {
+              const bundle = await fetchOurBundle();
+              const repo = repoFromSource(bundle.source);
+              const current = typeof bundle.version === 'string' ? bundle.version : '';
+              if (!repo) {
+                patchUpdate({
+                  phase: 'unsupported',
+                  currentVersion: current,
+                  checkedAt: Date.now(),
+                  message: '',
+                });
+                return;
+              }
+              const latest = await fetchLatestPackage(repo);
+              const available = compareVersions(latest.version, current) > 0;
+              patchUpdate({
+                phase: 'ready',
+                currentVersion: current,
+                latestVersion: latest.version,
+                latestSha: '',
+                pinnedSpec: '',
+                repo,
+                updateKind: bundle.update || '',
+                updateAvailable: available,
+                canUpdate: available,
+                checkedAt: Date.now(),
+                message: '',
+              });
+            } catch (error) {
+              patchUpdate({
+                phase: 'check-failed',
+                message: error instanceof Error ? error.message : String(error),
+                checkedAt: Date.now(),
+              });
+            }
+          })();
+          updateCheckTask = task;
+          task.then(
+            () => { if (updateCheckTask === task) updateCheckTask = null; },
+            () => { if (updateCheckTask === task) updateCheckTask = null; },
+          );
+          return task;
+        };
+
+        const runUpdate = async () => {
+          if (updateBusy || !updateManager) return;
+          if (updateState.phase !== 'ready' || !updateState.updateAvailable || !updateState.canUpdate) return;
+          updateBusy = true;
+          patchUpdate({ phase: 'updating', message: '' });
+          try {
+            const bundle = await fetchOurBundle();
+            const repo = repoFromSource(bundle.source) || updateState.repo;
+            const current = typeof bundle.version === 'string' ? bundle.version : updateState.currentVersion;
+            if (!repo) throw new Error(t('updateUnsupported'));
+            const sha = await fetchLatestCommit(repo);
+            const latest = await fetchPackageAt(repo, sha);
+            if (!latest) throw new Error(t('updateNotFound'));
+            if (compareVersions(latest.version, current) <= 0) {
+              patchUpdate({
+                phase: 'ready',
+                currentVersion: current,
+                latestVersion: latest.version,
+                updateAvailable: false,
+                canUpdate: false,
+                checkedAt: Date.now(),
+              });
+              return;
+            }
+            const pinnedSpec = `github:${repo.owner}/${repo.repo}#${sha}`;
+            patchUpdate({
+              latestVersion: latest.version,
+              latestSha: sha,
+              pinnedSpec,
+            });
+            let outcome;
+            if (bundle.update === 'git') {
+              outcome = await remoteCall('updateBundle', NAMESPACE, latest.version, { spec: pinnedSpec });
+            } else {
+              outcome = await remoteCall('installBundle', pinnedSpec, {
+                expected: { name: NAMESPACE, version: latest.version },
+                enabled: true,
+              });
+            }
+            const failure = updateFailure(outcome);
+            if (failure) throw new Error(failure);
+            const application = outcome && typeof outcome === 'object'
+              ? (outcome.application ?? outcome.result?.application)
+              : undefined;
+            patchUpdate({
+              phase: 'updated',
+              currentVersion: latest.version,
+              latestVersion: latest.version,
+              updateAvailable: false,
+              canUpdate: false,
+              updateKind: bundle.update || '',
+              checkedAt: Date.now(),
+              message: application === 'restart-required'
+                ? t('updateRestartRequired', { version: latest.version })
+                : t('updateDone', { version: latest.version }),
+            });
+          } catch (error) {
+            // Updating the running plugin can unload this client module before
+            // the response arrives. Treat the new installed version as success.
+            try {
+              const installed = await fetchOurBundle();
+              if (updateState.currentVersion
+                && typeof installed.version === 'string'
+                && compareVersions(installed.version, updateState.currentVersion) > 0) {
+                patchUpdate({
+                  phase: 'updated',
+                  currentVersion: installed.version,
+                  latestVersion: installed.version,
+                  updateAvailable: false,
+                  canUpdate: false,
+                  checkedAt: Date.now(),
+                  message: t('updateDone', { version: installed.version }),
+                });
+                return;
+              }
+            } catch {
+              // fall through to the original failure
+            }
+            patchUpdate({
+              phase: 'update-failed',
+              message: error instanceof Error ? error.message : String(error),
+            });
+          } finally {
+            updateBusy = false;
+          }
+        };
+
+        function UpdateBadge(slotProps) {
+          const state = useUpdateState();
+          const subject = slotProps?.subject;
+          const ours = subject?.pkg?.name === NAMESPACE;
+          const translate = typeof slotProps?.t === 'function' ? slotProps.t : t;
+          React.useEffect(() => {
+            if (ours && state.managerReady) void runUpdateCheck(false);
+          }, [ours, state.managerReady]);
+          if (!ours || !state.managerReady) return null;
+          if (state.phase === 'updating') {
+            return h('span', { style: updateStyles.badge }, translate('updateBadgeUpdating'));
+          }
+          if (state.phase === 'ready' && state.updateAvailable) {
+            return h('span', { style: updateStyles.badge }, translate('updateBadgeAvailable', { version: state.latestVersion }));
+          }
+          if (state.phase === 'updated') {
+            return h('span', { style: updateStyles.badge }, translate('updateBadgeUpdated', { version: state.currentVersion }));
+          }
+          return null;
+        }
+
+        function UpdateSection(slotProps) {
+          const state = useUpdateState();
+          const subject = slotProps?.subject;
+          const ours = subject?.pkg?.name === NAMESPACE;
+          const translate = typeof slotProps?.t === 'function' ? slotProps.t : t;
+          React.useEffect(() => {
+            if (ours && state.managerReady) void runUpdateCheck(false);
+          }, [ours, state.managerReady]);
+          if (!ours || !state.managerReady) return null;
+          const busy = state.phase === 'updating';
+          const checkButton = h('button', {
+            type: 'button',
+            style: updateStyles.button,
+            disabled: busy || state.phase === 'checking',
+            onClick: () => { void runUpdateCheck(true); },
+          }, translate('updateCheckAgain'));
+          let body;
+          if (state.phase === 'checking' || state.phase === 'idle') {
+            body = h('p', { style: updateStyles.note }, translate('updateChecking'));
+          } else if (state.phase === 'unsupported') {
+            body = h('p', { style: updateStyles.note }, translate('updateUnsupported'));
+          } else if (state.phase === 'check-failed') {
+            body = h(React.Fragment, null,
+              h('p', { style: updateStyles.error }, translate('updateCheckFailed', { message: state.message })),
+              h('div', { style: updateStyles.row }, checkButton));
+          } else if (state.phase === 'ready' && state.updateAvailable) {
+            body = h(React.Fragment, null,
+              h('p', { style: updateStyles.text }, translate('updateAvailableText', {
+                current: state.currentVersion,
+                latest: state.latestVersion,
+              })),
+              h('div', { style: updateStyles.row },
+                h('button', {
+                  type: 'button',
+                  style: updateStyles.primary,
+                  disabled: !state.canUpdate || busy,
+                  onClick: () => { void runUpdate(); },
+                }, translate('updateNow', { version: state.latestVersion })),
+                checkButton),
+              h('p', { style: updateStyles.note }, translate('updateViaManager')));
+          } else if (state.phase === 'ready') {
+            body = h(React.Fragment, null,
+              h('p', { style: updateStyles.text }, translate('updateUpToDate', { version: state.currentVersion })),
+              h('div', { style: updateStyles.row }, checkButton));
+          } else if (state.phase === 'updating') {
+            body = h('p', { style: updateStyles.text }, translate('updateUpdating', { version: state.latestVersion }));
+          } else if (state.phase === 'updated') {
+            body = h('p', { style: updateStyles.text }, state.message || translate('updateDone', { version: state.currentVersion }));
+          } else if (state.phase === 'update-failed') {
+            body = h(React.Fragment, null,
+              h('p', { style: updateStyles.error }, translate('updateFailed', { message: state.message })),
+              h('div', { style: updateStyles.row },
+                h('button', {
+                  type: 'button',
+                  style: updateStyles.primary,
+                  disabled: busy,
+                  onClick: () => { void runUpdate(); },
+                }, translate('updateRetry')),
+                checkButton));
+          }
+          return h('section', { style: updateStyles.section },
+            h('h3', { style: updateStyles.title }, translate('updateTitle')),
+            body);
+        }
+
+        function UpdateAction(slotProps) {
+          const state = useUpdateState();
+          const subject = slotProps?.subject;
+          const ours = subject?.pkg?.name === NAMESPACE;
+          const translate = typeof slotProps?.t === 'function' ? slotProps.t : t;
+          React.useEffect(() => {
+            if (ours && state.managerReady) void runUpdateCheck(false);
+          }, [ours, state.managerReady]);
+          if (!ours || !state.managerReady) return null;
+          if (state.phase === 'updating') {
+            return h('button', {
+              type: 'button',
+              style: updateStyles.primary,
+              disabled: true,
+            }, translate('updateBadgeUpdating'));
+          }
+          if (state.phase === 'ready' && state.updateAvailable) {
+            return h('button', {
+              type: 'button',
+              style: updateStyles.primary,
+              disabled: !state.canUpdate,
+              onClick: () => { void runUpdate(); },
+            }, translate('updateNow', { version: state.latestVersion }));
+          }
+          return null;
+        }
+
+        registerSlot('plugins.detail.badge', 'plugin detail update badge', () => ctx.slots.register({
+          name: 'plugins.detail.badge',
+          id: `${NAMESPACE}.update-badge`,
+          order: 20,
+          locale: NAMESPACE,
+        }, UpdateBadge));
+        registerSlot('plugins.detail.actions', 'plugin detail update action', () => ctx.slots.register({
+          name: 'plugins.detail.actions',
+          id: `${NAMESPACE}.update-action`,
+          order: 20,
+          locale: NAMESPACE,
+        }, UpdateAction));
+        registerSlot('plugins.detail.section', 'plugin detail update section', () => ctx.slots.register({
+          name: 'plugins.detail.section',
+          id: `${NAMESPACE}.update`,
+          order: 45,
+          locale: NAMESPACE,
+        }, UpdateSection));
+
+        // The plugin-manager Remote namespace is optional: older DSH versions
+        // (or a profile without its client assembly) must keep the settings
+        // page working. The update UI stays inert until it becomes available.
+        ctx.inject(['remote', 'remote:pluginManager'], (scope) => {
+          const manager = scope.remote?.pluginManager;
+          if (!manager) return;
+          updateManager = manager;
+          patchUpdate({ managerReady: true });
+        });
       },
     };
   },
